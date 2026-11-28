@@ -1,0 +1,662 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Paolo AC
+# Distribuido bajo MIT. El texto completo va en LICENSE.
+
+"""carburantes — precios de carburante en las gasolineras españolas.
+
+    carburantes precio [--provincia P] [--producto ABREV]
+    carburantes dia FECHA [--provincia P] [--producto ABREV]
+    carburantes serie [--desde FECHA] [--hasta FECHA] [--provincia P]
+    carburantes provincias [FILTRO]
+    carburantes productos [FILTRO]
+
+Todas aceptan --json o --csv. Los datos vienen del servicio REST del
+Ministerio para la Transición Ecológica y el Reto Demográfico.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import json
+import math
+import socket
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+
+API = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes"
+UA = "carburantes-cli/1.0 (precios publicos del MITERD)"
+
+# cada producto con precio tiene su campo; los que no lo tienen no se pueden consultar
+CAMPOS = {
+    "G95E5": "Precio Gasolina 95 E5",
+    "G95E10": "Precio Gasolina 95 E10",
+    "G95E25": "Precio Gasolina 95 E25",
+    "G95E85": "Precio Gasolina 95 E85",
+    "G95E5+": "Precio Gasolina 95 E5 Premium",
+    "G98E5": "Precio Gasolina 98 E5",
+    "G98E10": "Precio Gasolina 98 E10",
+    "GOA": "Precio Gasoleo A",
+    "GOA+": "Precio Gasoleo Premium",
+    "GOB": "Precio Gasoleo B",
+    "BIE": "Precio Bioetanol",
+    "BIO": "Precio Biodiesel",
+    "GLP": "Precio Gases licuados del petróleo",
+    "GNC": "Precio Gas Natural Comprimido",
+    "GNL": "Precio Gas Natural Licuado",
+    "H2": "Precio Hidrogeno",
+    "ADB": "Precio Adblue",
+    "DREN": "Precio Diésel Renovable",
+    "GREN": "Precio Gasolina Renovable",
+    "MET": "Precio Metanol",
+    "AMO": "Precio Amoniaco",
+    "BGNC": "Precio Biogas Natural Comprimido",
+    "BGNL": "Precio Biogas Natural Licuado",
+}
+
+POR_DEFECTO = "GOA"
+
+COLUMNAS_PRECIO = ["fecha", "precio", "municipio", "rotulo", "direccion", "id"]
+COLUMNAS_CERCA = ["fecha", "precio", "distancia_km", "municipio", "rotulo", "direccion", "id"]
+COLUMNAS_SERIE = ["fecha", "estaciones", "minimo", "media", "maximo"]
+
+
+class ErrorCarburantes(Exception):
+    pass
+
+
+# --------------------------------------------------------------------------
+# utilidades
+# --------------------------------------------------------------------------
+
+
+def log(msg):
+    print(msg, file=sys.stderr, flush=True)
+
+
+def limpio(texto):
+    return " ".join((texto or "").split())
+
+
+def sin_acentos(texto):
+    desc = unicodedata.normalize("NFKD", str(texto))
+    return "".join(c for c in desc if not unicodedata.combining(c)).casefold().strip()
+
+
+def numero(texto):
+    """'1,819' → 1.819. Cadena vacía o basura → None."""
+    texto = (texto or "").strip()
+    if not texto:
+        return None
+    try:
+        return float(texto.replace(".", "").replace(",", ".")) if "," in texto else float(texto)
+    except ValueError:
+        return None
+
+
+def fecha_de(texto, nombre):
+    texto = (texto or "").strip()
+    if not texto:
+        raise ErrorCarburantes("falta {}".format(nombre))
+    if sin_acentos(texto) == "ayer":
+        return dt.date.today() - dt.timedelta(days=1)
+    for formato in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%Y%m%d"):
+        try:
+            return dt.datetime.strptime(texto, formato).date()
+        except ValueError:
+            continue
+    raise ErrorCarburantes(
+        "{} debe ser una fecha del tipo 2026-11-27, 27-11-2026 o 'ayer'".format(nombre)
+    )
+
+
+def api_fecha(fecha):
+    return fecha.strftime("%d-%m-%Y")
+
+
+def pedir(url, veces=3):
+    """Pide un JSON a la API y devuelve el diccionario ya decodificado."""
+    ultimo = None
+    for intento in range(veces):
+        try:
+            pedido = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(pedido, timeout=180) as respuesta:
+                cuerpo = respuesta.read()
+            return json.loads(cuerpo.decode("utf-8-sig"))
+        except urllib.error.HTTPError as exc:
+            cuerpo = exc.read().decode("utf-8-sig", "replace")
+            try:
+                aviso = json.loads(cuerpo).get("ResultadoConsulta") or ""
+            except ValueError:
+                aviso = ""
+            if exc.code == 400 and aviso:
+                raise ErrorCarburantes(limpio(aviso))
+            ultimo = ErrorCarburantes("la API respondió {} en {}".format(exc.code, url))
+            if exc.code < 500:
+                raise ultimo
+        except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
+            ultimo = ErrorCarburantes("no se pudo consultar la API: {}".format(exc))
+        except ValueError:
+            raise ErrorCarburantes("la API devolvió algo que no es JSON")
+        time.sleep(1 + intento)
+    raise ultimo or ErrorCarburantes("consulta fallida")
+
+
+# --------------------------------------------------------------------------
+# catálogos
+# --------------------------------------------------------------------------
+
+
+def provincias():
+    return pedir(API + "/Listados/Provincias/")
+
+
+def productos():
+    return pedir(API + "/Listados/ProductosPetroliferos/")
+
+
+def resolver_provincia(texto):
+    """Acepta código ('28', '8') o nombre ('Madrid'); devuelve (código, nombre)."""
+    if not texto:
+        return None
+    texto = limpio(texto)
+    catalogo = provincias()
+    if texto.isdigit():
+        buscado = texto.zfill(2)
+        for p in catalogo:
+            if p["IDPovincia"] == buscado:
+                return buscado, p["Provincia"]
+        raise ErrorCarburantes("no hay ninguna provincia con el código {}".format(texto))
+    patron = sin_acentos(texto)
+    exactas = [p for p in catalogo if sin_acentos(p["Provincia"]) == patron]
+    if not exactas:
+        exactas = [p for p in catalogo if patron in sin_acentos(p["Provincia"])]
+    if len(exactas) == 1:
+        return exactas[0]["IDPovincia"], exactas[0]["Provincia"]
+    if not exactas:
+        raise ErrorCarburantes("ninguna provincia coincide con {!r}".format(texto))
+    raise ErrorCarburantes(
+        "{} provincias coinciden con {!r}: {}".format(
+            len(exactas), texto, ", ".join(p["Provincia"] for p in exactas[:8])
+        )
+    )
+
+
+def resolver_producto(texto):
+    """Acepta la abreviatura ('GOA') o parte del nombre ('gasoleo', 'gasolina 95')."""
+    catalogo = productos()
+    if not texto:
+        texto = POR_DEFECTO
+    patron = sin_acentos(texto)
+    for p in catalogo:
+        if sin_acentos(p["NombreProductoAbreviatura"]) == patron:
+            return p
+    candidatos = [
+        p
+        for p in catalogo
+        if patron in sin_acentos(p["NombreProducto"]) or patron in sin_acentos(p["NombreProductoAbreviatura"])
+    ]
+    if len(candidatos) == 1:
+        return candidatos[0]
+    if not candidatos:
+        raise ErrorCarburantes(
+            "ningún producto coincide con {!r}; prueba 'carburantes productos'".format(texto)
+        )
+    raise ErrorCarburantes(
+        "{} productos coinciden con {!r}: {}".format(
+            len(candidatos), texto, ", ".join(p["NombreProductoAbreviatura"] for p in candidatos[:8])
+        )
+    )
+
+
+def campo_de(producto):
+    abrev = producto["NombreProductoAbreviatura"]
+    if abrev not in CAMPOS:
+        raise ErrorCarburantes(
+            "{} ({}) no tiene precio en la API; no se puede consultar".format(
+                producto["NombreProducto"], abrev
+            )
+        )
+    return CAMPOS[abrev]
+
+
+# --------------------------------------------------------------------------
+# lecturas
+# --------------------------------------------------------------------------
+
+
+def leer(pais_provincia="", fecha=None):
+    """Devuelve (fecha del archivo, lista de estaciones)."""
+    if fecha is None:
+        url = API + "/EstacionesTerrestres/"
+        if pais_provincia:
+            url += "FiltroProvincia/" + pais_provincia
+    else:
+        url = API + "/EstacionesTerrestresHist/"
+        if pais_provincia:
+            url += "FiltroProvincia/{}/{}".format(api_fecha(fecha), pais_provincia)
+        else:
+            url += api_fecha(fecha)
+    datos = pedir(url)
+    estaciones = datos.get("ListaEESSPrecio") or []
+    return limpio(datos.get("Fecha")), estaciones
+
+
+def estaciones_con_precio(estaciones, campo):
+    """Una fila por estación con el precio pedido."""
+    filas = []
+    for e in estaciones:
+        precio = numero(e.get(campo))
+        if precio is None:
+            continue
+        filas.append(
+            {
+                "precio": precio,
+                "municipio": limpio(e.get("Municipio")),
+                "provincia": limpio(e.get("Provincia")),
+                "rotulo": limpio(e.get("Rótulo")) or "sin rótulo",
+                "direccion": limpio(e.get("Dirección")),
+                "id": limpio(e.get("IDEESS")),
+                "lat": numero(e.get("Latitud")),
+                "lon": numero(e.get("Longitud (WGS84)")),
+            }
+        )
+    return filas
+
+
+def filtrar(filas, municipio=None):
+    if not municipio:
+        return filas
+    patron = sin_acentos(municipio)
+    return [f for f in filas if patron in sin_acentos(f["municipio"])]
+
+
+def distancia_km(lat1, lon1, lat2, lon2):
+    radio = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = p2 - p1
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * radio * math.asin(math.sqrt(a))
+
+
+def coordenadas(texto):
+    partes = [p for p in texto.replace(";", ",").replace(" ", ",").split(",") if p.strip()]
+    if len(partes) != 2:
+        raise ErrorCarburantes("--cerca espera 'lat,lon', por ejemplo 40.4168,-3.7038")
+    try:
+        lat, lon = float(partes[0]), float(partes[1])
+    except ValueError:
+        raise ErrorCarburantes("--cerca espera dos números: 'lat,lon'")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ErrorCarburantes("--cerca está fuera del planeta: {} , {}".format(lat, lon))
+    return lat, lon
+
+
+# --------------------------------------------------------------------------
+# salida
+# --------------------------------------------------------------------------
+
+
+def fmt_precio(valor):
+    if valor is None:
+        return "—"
+    return "{:.3f}".format(valor).replace(".", ",")
+
+
+def fmt_km(valor):
+    if valor is None:
+        return "—"
+    return "{:.1f}".format(valor).replace(".", ",")
+
+
+def fmt_entero(valor):
+    return "{:,}".format(int(valor)).replace(",", ".")
+
+
+def recortar(texto, ancho):
+    texto = limpio(texto)
+    return texto if len(texto) <= ancho else texto[: ancho - 1] + "…"
+
+
+def tabla(cabecera, filas, derecha=()):
+    maximos = [max(len(str(f[i])) for f in [cabecera] + filas) for i in range(len(cabecera))]
+    lineas = []
+    for f in [cabecera] + filas:
+        celdas = [
+            str(c).rjust(maximos[i]) if i in derecha else str(c).ljust(maximos[i])
+            for i, c in enumerate(f)
+        ]
+        lineas.append("  ".join(celdas).rstrip())
+    return "\n".join(lineas)
+
+
+def salida(filas, campos, modo, cabecera, derecha=(), decimales=()):
+    if modo == "json":
+        print(json.dumps([{c: f.get(c) for c in campos} for f in filas], ensure_ascii=False, indent=2))
+        return
+    if modo == "csv":
+        escritor = csv.writer(sys.stdout, lineterminator="\n")
+        escritor.writerow(campos)
+        for f in filas:
+            escritor.writerow(["" if f.get(c) is None else f.get(c) for c in campos])
+        return
+
+    def celda(clave, valor):
+        if valor is None:
+            return ""
+        if clave == "precio":
+            return fmt_precio(valor)
+        if clave == "distancia_km":
+            return fmt_km(valor)
+        if clave in ("minimo", "media", "maximo"):
+            return fmt_precio(valor)
+        if clave in ("estaciones",):
+            return fmt_entero(valor)
+        return valor
+
+    print(
+        tabla(
+            cabecera,
+            [[celda(c, f.get(c)) for c in campos] for f in filas],
+            derecha,
+        )
+    )
+
+
+def modo_de(args):
+    return "json" if args.json else "csv" if args.csv else "texto"
+
+
+def limitar(filas, limite):
+    if not limite or limite <= 0:
+        return filas
+    return filas[:limite]
+
+
+# --------------------------------------------------------------------------
+# comandos
+# --------------------------------------------------------------------------
+
+
+def comun(p):
+    grupo = p.add_mutually_exclusive_group()
+    grupo.add_argument("--json", action="store_true", help="salida JSON")
+    grupo.add_argument("--csv", action="store_true", help="salida CSV")
+    p.add_argument("--limite", type=int, default=None, help="número máximo de filas")
+
+
+def cmd_listado(args, catalogo, campos, cabecera, derecha=()):
+    modo = modo_de(args)
+    patron = sin_acentos(args.filtro) if args.filtro else ""
+    filas = []
+    for entrada in catalogo:
+        if patron and not any(patron in sin_acentos(str(v)) for v in entrada.values()):
+            continue
+        filas.append({c: limpio(str(entrada.get(campo, ""))) for c, campo in campos.items()})
+    if not filas:
+        log("ningún resultado")
+        return 1
+    salida(limitar(filas, args.limite), list(campos), modo, cabecera, derecha)
+
+
+def cmd_provincias(args):
+    return cmd_listado(
+        args,
+        provincias(),
+        {"codigo": "IDPovincia", "provincia": "Provincia", "ccaa": "CCAA"},
+        ["código", "provincia", "ccaa"],
+        (0,),
+    )
+
+
+def cmd_productos(args):
+    catalogo = productos()
+    for p in catalogo:
+        p["disponible"] = "sí" if p["NombreProductoAbreviatura"] in CAMPOS else "no"
+    return cmd_listado(
+        args,
+        catalogo,
+        {"abreviatura": "NombreProductoAbreviatura", "producto": "NombreProducto", "disponible": "disponible"},
+        ["abreviatura", "producto", "precio en la api"],
+    )
+
+
+def cmd_precio(args):
+    modo = modo_de(args)
+    provincia = resolver_provincia(args.provincia)
+    producto = resolver_producto(args.producto)
+    campo = campo_de(producto)
+    if args.radio is not None and not args.cerca:
+        raise ErrorCarburantes("--radio solo tiene sentido junto con --cerca")
+    lat_lon = coordenadas(args.cerca) if args.cerca else None
+    radio = args.radio
+
+    actualizado, estaciones = leer(provincia[0] if provincia else "")
+    hoy = dt.date.today().isoformat()
+    if actualizado:
+        try:
+            hoy = dt.datetime.strptime(actualizado.split(" ")[0], "%d/%m/%Y").date().isoformat()
+        except ValueError:
+            pass
+    filas = estaciones_con_precio(estaciones, campo)
+    for f in filas:
+        f["fecha"] = hoy
+    filas = filtrar(filas, args.municipio)
+    if lat_lon:
+        if radio is None:
+            radio = 5.0
+        cerca_de = []
+        for f in filas:
+            if f["lat"] is None or f["lon"] is None:
+                continue
+            km = distancia_km(lat_lon[0], lat_lon[1], f["lat"], f["lon"])
+            if km <= radio:
+                f["distancia_km"] = round(km, 1)
+                cerca_de.append(f)
+        filas = cerca_de
+    else:
+        radio = None
+    if not filas:
+        log(
+            "ninguna estación con {} en {}".format(
+                producto["NombreProducto"], provincia[1] if provincia else "España"
+            )
+        )
+        return 1
+    filas.sort(key=lambda f: (f["precio"], f.get("distancia_km", 0)))
+    log(
+        "{} · {} · {} estaciones · precios de {}".format(
+            provincia[1] if provincia else "España",
+            producto["NombreProducto"],
+            fmt_entero(len(filas)),
+            actualizado or "este momento",
+        )
+    )
+    if lat_lon:
+        log("a menos de {:.1f} km de {:.4f}, {:.4f}".format(radio, lat_lon[0], lat_lon[1]))
+    mostradas = limitar(filas, args.limite)
+    if 0 < len(mostradas) < len(filas):
+        log("mostrando {} de {} estaciones".format(len(mostradas), len(filas)))
+    campos = COLUMNAS_CERCA if lat_lon else COLUMNAS_PRECIO
+    salida(
+        mostradas,
+        campos,
+        modo,
+        ["fecha", "precio", "km", "municipio", "rótulo", "dirección", "id"] if lat_lon
+        else ["fecha", "precio", "municipio", "rótulo", "dirección", "id"],
+        derecha=(1,) if not lat_lon else (1, 2),
+    )
+    return 0
+
+
+def cmd_dia(args):
+    modo = modo_de(args)
+    fecha = fecha_de(args.fecha, "FECHA")
+    if fecha >= dt.date.today():
+        raise ErrorCarburantes(
+            "el histórico llega hasta ayer; para hoy usa 'carburantes precio'"
+        )
+    provincia = resolver_provincia(args.provincia)
+    producto = resolver_producto(args.producto)
+    campo = campo_de(producto)
+    actualizado, estaciones = leer(provincia[0] if provincia else "", fecha)
+    if not estaciones:
+        log("no hay datos del {}".format(fecha.isoformat()))
+        return 1
+    filas = filtrar(estaciones_con_precio(estaciones, campo), args.municipio)
+    if not filas:
+        log("ninguna estación con {} ese día".format(producto["NombreProducto"]))
+        return 1
+    for f in filas:
+        f["fecha"] = fecha.isoformat()
+    filas.sort(key=lambda f: f["precio"])
+    log(
+        "{} · {} · {} estaciones · archivo del {}".format(
+            provincia[1] if provincia else "España",
+            producto["NombreProducto"],
+            fmt_entero(len(filas)),
+            fecha.isoformat(),
+        )
+    )
+    mostradas = limitar(filas, args.limite)
+    if 0 < len(mostradas) < len(filas):
+        log("mostrando {} de {} estaciones".format(len(mostradas), len(filas)))
+    salida(
+        mostradas,
+        COLUMNAS_PRECIO,
+        modo,
+        ["fecha", "precio", "municipio", "rótulo", "dirección", "id"],
+        derecha=(1,),
+    )
+    return 0
+
+
+def cmd_serie(args):
+    modo = modo_de(args)
+    hasta = fecha_de(args.hasta, "--hasta") if args.hasta else dt.date.today() - dt.timedelta(days=1)
+    desde = fecha_de(args.desde, "--desde") if args.desde else hasta - dt.timedelta(days=29)
+    if hasta >= dt.date.today():
+        hasta = dt.date.today() - dt.timedelta(days=1)
+    if desde > hasta:
+        raise ErrorCarburantes("--desde es posterior a --hasta")
+    provincia = resolver_provincia(args.provincia)
+    producto = resolver_producto(args.producto)
+    campo = campo_de(producto)
+    dias = (hasta - desde).days + 1
+    if not provincia:
+        log(
+            "sin --provincia se descarga el país entero cada día: unos {} MB en {} días".format(
+                dias * 12, dias
+            )
+        )
+    filas = []
+    vacios = []
+    for i in range(dias):
+        dia = desde + dt.timedelta(days=i)
+        _, estaciones = leer(provincia[0] if provincia else "", dia)
+        precios = [f["precio"] for f in filtrar(estaciones_con_precio(estaciones, campo), args.municipio)]
+        if not precios:
+            vacios.append(dia)
+            continue
+        filas.append(
+            {
+                "fecha": dia.isoformat(),
+                "estaciones": len(precios),
+                "minimo": round(min(precios), 3),
+                "media": round(sum(precios) / len(precios), 3),
+                "maximo": round(max(precios), 3),
+            }
+        )
+        log("{}  {} estaciones".format(dia.isoformat(), fmt_entero(len(precios))))
+    if not filas:
+        log("no hay datos de {} en ese periodo".format(producto["NombreProducto"]))
+        return 1
+    if len(filas) > 1:
+        primera, ultima = filas[0]["media"], filas[-1]["media"]
+        log(
+            "media del periodo: {} · del {} al {}: {}{}".format(
+                fmt_precio(sum(f["media"] for f in filas) / len(filas)),
+                filas[0]["fecha"],
+                filas[-1]["fecha"],
+                "+" if ultima >= primera else "",
+                fmt_precio(round(ultima - primera, 3)),
+            )
+        )
+    if vacios:
+        log("{} días sin datos".format(len(vacios)))
+    salida(
+        limitar(filas, args.limite),
+        COLUMNAS_SERIE,
+        modo,
+        ["fecha", "estaciones", "mínimo", "media", "máximo"],
+        derecha=(1, 2, 3, 4),
+    )
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="carburantes",
+        description="Precios de carburante en las gasolineras españolas, hoy o cualquier día desde 2007.",
+    )
+    sub = parser.add_subparsers(dest="comando", required=True)
+
+    p = sub.add_parser("precio", help="precios de ahora mismo")
+    p.add_argument("--provincia", metavar="P", help="provincia por nombre o código")
+    p.add_argument("--municipio", metavar="M", help="filtra por municipio")
+    p.add_argument("--producto", metavar="ABREV", help="producto (GOA por defecto)")
+    p.add_argument("--cerca", metavar="LAT,LON", help="solo estaciones cerca de esas coordenadas")
+    p.add_argument("--radio", type=float, metavar="KM", help="radio de --cerca en km (5 por defecto)")
+    comun(p)
+    p.set_defaults(func=cmd_precio)
+
+    p = sub.add_parser("dia", help="precios de un día pasado")
+    p.add_argument("fecha", metavar="FECHA", help="día a consultar (2026-11-20, 20-11-2026 o 'ayer')")
+    p.add_argument("--provincia", metavar="P", help="provincia por nombre o código")
+    p.add_argument("--municipio", metavar="M", help="filtra por municipio")
+    p.add_argument("--producto", metavar="ABREV", help="producto (GOA por defecto)")
+    comun(p)
+    p.set_defaults(func=cmd_dia)
+
+    p = sub.add_parser("serie", help="evolución diaria de un producto")
+    p.add_argument("--desde", metavar="FECHA", help="primer día (hace 30 días por defecto)")
+    p.add_argument("--hasta", metavar="FECHA", help="último día (ayer por defecto)")
+    p.add_argument("--provincia", metavar="P", help="provincia por nombre o código")
+    p.add_argument("--municipio", metavar="M", help="filtra por municipio")
+    p.add_argument("--producto", metavar="ABREV", help="producto (GOA por defecto)")
+    comun(p)
+    p.set_defaults(func=cmd_serie)
+
+    p = sub.add_parser("provincias", help="provincias con su código")
+    p.add_argument("filtro", nargs="?", help="texto a buscar")
+    comun(p)
+    p.set_defaults(func=cmd_provincias)
+
+    p = sub.add_parser("productos", help="productos y su abreviatura")
+    p.add_argument("filtro", nargs="?", help="texto a buscar")
+    comun(p)
+    p.set_defaults(func=cmd_productos)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except ErrorCarburantes as exc:
+        log("error: {}".format(exc))
+        return 2
+    except BrokenPipeError:
+        return 0
+    except OSError as exc:
+        log("error de red: {}".format(exc))
+        return 2
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())
