@@ -66,6 +66,10 @@ Todas aceptan `--json`, `--csv` y `--limite`.
 Los precios de ahora mismo, del más barato al más caro. El producto por defecto
 es el gasóleo A.
 
+Los precios y la hora que aparecen en los ejemplos de `precio` son los del día en
+que se escribió esta página: cambian cada media hora. Los de `dia` y `serie` no
+se mueven, porque son de días ya cerrados.
+
 ```sh
 $ carburantes precio --provincia Madrid --limite 5
 MADRID · Gasóleo A habitual · 862 estaciones · precios de 28/11/2026 23:02:01
