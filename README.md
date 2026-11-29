@@ -113,6 +113,26 @@ fecha       precio   km  municipio  rótulo     dirección                      
 2026-11-29   1,789  1,4  Madrid     REPSOL     PASEO SANTA MARIA DE LA CABEZA, 18  3218
 ```
 
+### Comparar dos productos
+
+`--producto` acepta varios, separados por comas. En vez de una columna `precio`
+sale una por producto, la tabla se ordena por el primero, y las estaciones que no
+venden alguno aparecen con `—` en vez de desaparecer de la lista:
+
+```sh
+$ carburantes precio --provincia Madrid --producto GOA,G95E5 --limite 3
+MADRID · GOA, G95E5 · 864 estaciones · precios de 29/11/2026 15:40:49
+mostrando 3 de 864 estaciones
+fecha       municipio    rótulo       GOA  G95E5  dirección                                      id
+2026-11-29  Fuenlabrada  BALLENOIL  1,439  1,185  CALLE CONSTITUCION, 81                         13166
+2026-11-29  Fuenlabrada  BALLENOIL  1,439  1,185  POLIGONO PL VPV.036.PPI-2. TRIANGULO N 1, S/N  15951
+2026-11-29  Fuenlabrada  PETROPRIX  1,439  1,185  AVENIDA DE LA CANTUEÑA, 8                      13255
+```
+
+En JSON y CSV la clave de cada producto es su abreviatura, y vale `null` (JSON) o
+vacío (CSV) cuando esa estación no lo vende. También funciona en `dia` y con
+`--cerca`, que añade la columna `km`. `serie` sigue mirando un producto cada vez.
+
 ### `carburantes dia FECHA`
 
 El archivo de un día pasado, también de barato a caro. La fecha se puede
@@ -187,7 +207,7 @@ G95E85       Gasolina 95 E85         sí
 |---|---|
 | `--provincia P` | provincia por nombre o por código (`28`, `8`, `Madrid`) |
 | `--municipio M` | filtra por municipio, sin distinguir mayúsculas ni acentos |
-| `--producto ABREV` | producto por abreviatura (`GOA`, `G95E5`, `GLP`…) o por parte del nombre |
+| `--producto ABREV[,ABREV]` | producto por abreviatura (`GOA`, `G95E5`, `GLP`…) o por parte del nombre; varios separados por comas para compararlos |
 | `--rotulo R` | filtra por rótulo de la estación |
 | `--cp CP` | filtra por código postal |
 | `--localidad L` | filtra por localidad |
@@ -289,9 +309,10 @@ carburantes precio --provincia Madrid --cerca 40.4168,-3.7038 --radio 5 --24h \
 python -m unittest discover -s tests -v
 ```
 
-Las 46 pruebas no tocan la red: la API se sustituye por respuestas fijas. Cubren
+Las 55 pruebas no tocan la red: la API se sustituye por respuestas fijas. Cubren
 el parseo de precios y fechas, los catálogos, los filtros, el orden, el formato
-de las tres salidas, la caché y los códigos de salida. El CI las pasa en Python
+de las tres salidas, la comparación de productos, la caché y los códigos de
+salida. El CI las pasa en Python
 3.9, 3.11 y 3.13, y `ruff` revisa el estilo.
 
 ## Licencia

@@ -4,8 +4,8 @@
 
 """carburantes — precios de carburante en las gasolineras españolas.
 
-    carburantes precio [--provincia P] [--producto ABREV] [--municipio M]
-    carburantes dia FECHA [--provincia P] [--producto ABREV]
+    carburantes precio [--provincia P] [--producto ABREV[,ABREV]] [--municipio M]
+    carburantes dia FECHA [--provincia P] [--producto ABREV[,ABREV]]
     carburantes serie [--desde FECHA] [--hasta FECHA] [--provincia P]
     carburantes provincias [FILTRO]
     carburantes municipios [FILTRO] [--provincia P]
@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 API = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes"
 UA = "carburantes-cli/{} (+https://github.com/paoloacx/carburantes-cli)".format(VERSION)
@@ -401,6 +401,25 @@ def resolver_producto(texto):
     )
 
 
+def resolver_productos(texto):
+    """Uno o varios productos separados por comas; sin repetir."""
+    if not texto:
+        return [resolver_producto(None)]
+    partes = [p.strip() for p in texto.split(",") if p.strip()]
+    if not partes:
+        raise ErrorCarburantes("--producto está vacío")
+    unicos = []
+    vistos = set()
+    for parte in partes:
+        producto = resolver_producto(parte)
+        abreviatura = producto["NombreProductoAbreviatura"]
+        if abreviatura in vistos:
+            continue
+        vistos.add(abreviatura)
+        unicos.append(producto)
+    return unicos
+
+
 def campo_de(producto):
     abrev = producto["NombreProductoAbreviatura"]
     if abrev not in CAMPOS:
@@ -445,6 +464,21 @@ def leer(pais_provincia="", fecha=None):
     return limpio(datos.get("Fecha")), estaciones
 
 
+def fila_base(e):
+    return {
+        "municipio": limpio(e.get("Municipio")),
+        "localidad": limpio(e.get("Localidad")),
+        "provincia": limpio(e.get("Provincia")),
+        "rotulo": limpio(e.get("Rótulo")) or "sin rótulo",
+        "direccion": limpio(e.get("Dirección")),
+        "cp": limpio(e.get("C.P.")),
+        "horario": limpio(e.get("Horario")),
+        "id": limpio(e.get("IDEESS")),
+        "lat": numero(e.get("Latitud")),
+        "lon": numero(e.get("Longitud (WGS84)")),
+    }
+
+
 def estaciones_con_precio(estaciones, campo):
     """Una fila por estación con el precio pedido."""
     filas = []
@@ -452,22 +486,42 @@ def estaciones_con_precio(estaciones, campo):
         precio = numero(e.get(campo))
         if precio is None:
             continue
-        filas.append(
-            {
-                "precio": precio,
-                "municipio": limpio(e.get("Municipio")),
-                "localidad": limpio(e.get("Localidad")),
-                "provincia": limpio(e.get("Provincia")),
-                "rotulo": limpio(e.get("Rótulo")) or "sin rótulo",
-                "direccion": limpio(e.get("Dirección")),
-                "cp": limpio(e.get("C.P.")),
-                "horario": limpio(e.get("Horario")),
-                "id": limpio(e.get("IDEESS")),
-                "lat": numero(e.get("Latitud")),
-                "lon": numero(e.get("Longitud (WGS84)")),
-            }
-        )
+        fila = fila_base(e)
+        fila["precio"] = precio
+        filas.append(fila)
     return filas
+
+
+def estaciones_con_productos(estaciones, abreviaturas):
+    """Una fila por estación con un precio por producto.
+
+    Se queda con las estaciones que vendan al menos uno de los pedidos; en los
+    que no vendan, el precio va a None.
+    """
+    filas = []
+    for e in estaciones:
+        precios = {a: numero(e.get(CAMPOS[a])) for a in abreviaturas}
+        if all(valor is None for valor in precios.values()):
+            continue
+        fila = fila_base(e)
+        fila.update(precios)
+        filas.append(fila)
+    return filas
+
+
+def columnas_comparadas(abreviaturas, con_distancia=False):
+    """Columnas para cuando se piden varios productos a la vez."""
+    campos = ["fecha"]
+    cabecera = ["fecha"]
+    if con_distancia:
+        campos.append("distancia_km")
+        cabecera.append("km")
+    campos += ["municipio", "rotulo", *abreviaturas, "direccion", "id"]
+    cabecera += ["municipio", "rótulo", *abreviaturas, "dirección", "id"]
+    derecha = [campos.index(a) for a in abreviaturas]
+    if con_distancia:
+        derecha.append(campos.index("distancia_km"))
+    return campos, cabecera, tuple(sorted(derecha))
 
 
 def filtrar(filas, municipio=None):
@@ -590,17 +644,19 @@ def tabla(cabecera, filas, derecha=(), ancho=0, recortables=()):
     return "\n".join(lineas)
 
 
-def valor_csv(clave, valor):
+def valor_csv(clave, valor, monedas=()):
     if valor is None:
         return ""
-    if clave in ("minimo", "media", "maximo", "precio") and isinstance(valor, float):
+    if (clave in ("minimo", "media", "maximo", "precio") or clave in monedas) and isinstance(
+        valor, float
+    ):
         return "{:.3f}".format(valor)
     if clave == "distancia_km" and isinstance(valor, float):
         return "{:.1f}".format(valor)
     return valor
 
 
-def salida(filas, campos, modo, cabecera, derecha=(), ancho=0):
+def salida(filas, campos, modo, cabecera, derecha=(), ancho=0, monedas=()):
     if modo == "json":
         print(json.dumps([{c: f.get(c) for c in campos} for f in filas], ensure_ascii=False, indent=2))
         return
@@ -608,15 +664,16 @@ def salida(filas, campos, modo, cabecera, derecha=(), ancho=0):
         escritor = csv.writer(sys.stdout, lineterminator="\n")
         escritor.writerow(campos)
         for f in filas:
-            escritor.writerow([valor_csv(c, f.get(c)) for c in campos])
+            escritor.writerow([valor_csv(c, f.get(c), monedas) for c in campos])
         return
     if not filas:
         return
 
     def celda(clave, valor):
         if valor is None:
-            return ""
-        if clave == "precio":
+            # en una comparación, "—" dice que esa estación no vende el producto
+            return "—" if clave == "precio" or clave in monedas else ""
+        if clave == "precio" or clave in monedas:
             return fmt_precio(valor)
         if clave == "distancia_km":
             return fmt_km(valor)
@@ -738,8 +795,16 @@ def cmd_productos(args):
 def cmd_precio(args):
     modo = modo_de(args)
     provincia = resolver_provincia(args.provincia)
-    producto = resolver_producto(args.producto)
-    campo = campo_de(producto)
+    productos_ = resolver_productos(args.producto)
+    abreviaturas = [p["NombreProductoAbreviatura"] for p in productos_]
+    comparando = len(productos_) > 1
+    if comparando:
+        for producto in productos_:
+            campo_de(producto)  # valida que todos tengan precio
+        nombre = ", ".join(abreviaturas)
+    else:
+        nombre = productos_[0]["NombreProducto"]
+        campo = campo_de(productos_[0])
     if args.radio is not None and not args.cerca:
         raise ErrorCarburantes("--radio solo tiene sentido junto con --cerca")
     if args.orden != "precio" and not args.cerca:
@@ -754,7 +819,16 @@ def cmd_precio(args):
             hoy = dt.datetime.strptime(actualizado.split(" ")[0], "%d/%m/%Y").date().isoformat()
         except ValueError:
             pass
-    filas = estaciones_con_precio(estaciones, campo)
+    if comparando:
+        filas = estaciones_con_productos(estaciones, abreviaturas)
+        campos, cabecera, derecha = columnas_comparadas(abreviaturas, con_distancia=bool(lat_lon))
+        monedas = tuple(abreviaturas)
+    else:
+        filas = estaciones_con_precio(estaciones, campo)
+        campos = COLUMNAS_CERCA if lat_lon else COLUMNAS_PRECIO
+        cabecera = CABECERA_CERCA if lat_lon else CABECERA_PRECIO
+        derecha = (1, 2) if lat_lon else (1,)
+        monedas = ()
     for f in filas:
         f["fecha"] = hoy
     filas = aplicar_filtros(filas, args)
@@ -768,7 +842,7 @@ def cmd_precio(args):
     log(
         "{} · {} · {} estaciones · precios de {}".format(
             provincia[1] if provincia else "España",
-            producto["NombreProducto"],
+            nombre,
             fmt_entero(len(filas)),
             actualizado or "este momento",
         )
@@ -783,32 +857,30 @@ def cmd_precio(args):
     if not filas:
         log(
             "ninguna estación con {} en {}".format(
-                producto["NombreProducto"], provincia[1] if provincia else "España"
+                nombre, provincia[1] if provincia else "España"
             )
         )
-        salida([], COLUMNAS_CERCA if lat_lon else COLUMNAS_PRECIO, modo,
-               CABECERA_CERCA if lat_lon else CABECERA_PRECIO, (1, 2) if lat_lon else (1,))
+        salida([], campos, modo, cabecera, derecha, monedas=monedas)
         return 1
 
+    def clave_orden(fila):
+        if comparando:
+            return tuple(
+                fila[a] if fila[a] is not None else float("inf") for a in abreviaturas
+            )
+        return (fila["precio"],)
+
     if args.orden == "distancia" and lat_lon:
-        filas.sort(key=lambda f: (f["distancia_km"], f["precio"], f["municipio"], f["id"]))
+        filas.sort(key=lambda f: (f["distancia_km"],) + clave_orden(f) + (f["municipio"], f["id"]))
     elif lat_lon:
-        filas.sort(key=lambda f: (f["precio"], f["distancia_km"], f["municipio"], f["id"]))
+        filas.sort(key=lambda f: clave_orden(f) + (f["distancia_km"], f["municipio"], f["id"]))
     else:
-        filas.sort(key=lambda f: (f["precio"], f["municipio"], f["rotulo"], f["id"]))
+        filas.sort(key=lambda f: clave_orden(f) + (f["municipio"], f["rotulo"], f["id"]))
 
     mostradas = limitar(filas, args.limite)
     if 0 < len(mostradas) < len(filas):
         log("mostrando {} de {} estaciones".format(len(mostradas), len(filas)))
-    campos = COLUMNAS_CERCA if lat_lon else COLUMNAS_PRECIO
-    salida(
-        mostradas,
-        campos,
-        modo,
-        CABECERA_CERCA if lat_lon else CABECERA_PRECIO,
-        (1, 2) if lat_lon else (1,),
-        ancho_de(args),
-    )
+    salida(mostradas, campos, modo, cabecera, derecha, ancho_de(args), monedas)
     return 0
 
 
@@ -824,32 +896,56 @@ def cmd_dia(args):
             "el histórico empieza el {}".format(PRIMER_DIA_HISTORICO.isoformat())
         )
     provincia = resolver_provincia(args.provincia)
-    producto = resolver_producto(args.producto)
-    campo = campo_de(producto)
+    productos_ = resolver_productos(args.producto)
+    abreviaturas = [p["NombreProductoAbreviatura"] for p in productos_]
+    comparando = len(productos_) > 1
+    if comparando:
+        for producto in productos_:
+            campo_de(producto)
+        nombre = ", ".join(abreviaturas)
+        campos, cabecera, derecha = columnas_comparadas(abreviaturas)
+        monedas = tuple(abreviaturas)
+    else:
+        nombre = productos_[0]["NombreProducto"]
+        campo = campo_de(productos_[0])
+        campos, cabecera, derecha = COLUMNAS_PRECIO, CABECERA_PRECIO, (1,)
+        monedas = ()
     actualizado, estaciones = leer(provincia[0] if provincia else "", fecha)
     if not estaciones:
         log("no hay datos del {}".format(fecha.isoformat()))
         return 1
-    filas = aplicar_filtros(estaciones_con_precio(estaciones, campo), args)
+    if comparando:
+        filas = estaciones_con_productos(estaciones, abreviaturas)
+    else:
+        filas = estaciones_con_precio(estaciones, campo)
+    filas = aplicar_filtros(filas, args)
     for f in filas:
         f["fecha"] = fecha.isoformat()
     log(
         "{} · {} · {} estaciones · archivo del {}".format(
             provincia[1] if provincia else "España",
-            producto["NombreProducto"],
+            nombre,
             fmt_entero(len(filas)),
             fecha.isoformat(),
         )
     )
     if not filas:
-        log("ninguna estación con {} ese día".format(producto["NombreProducto"]))
-        salida([], COLUMNAS_PRECIO, modo, CABECERA_PRECIO, (1,))
+        log("ninguna estación con {} ese día".format(nombre))
+        salida([], campos, modo, cabecera, derecha, monedas=monedas)
         return 1
-    filas.sort(key=lambda f: (f["precio"], f["municipio"], f["rotulo"], f["id"]))
+
+    def clave_orden(fila):
+        if comparando:
+            return tuple(
+                fila[a] if fila[a] is not None else float("inf") for a in abreviaturas
+            )
+        return (fila["precio"],)
+
+    filas.sort(key=lambda f: clave_orden(f) + (f["municipio"], f["rotulo"], f["id"]))
     mostradas = limitar(filas, args.limite)
     if 0 < len(mostradas) < len(filas):
         log("mostrando {} de {} estaciones".format(len(mostradas), len(filas)))
-    salida(mostradas, COLUMNAS_PRECIO, modo, CABECERA_PRECIO, (1,), ancho_de(args))
+    salida(mostradas, campos, modo, cabecera, derecha, ancho_de(args), monedas)
     return 0
 
 
@@ -875,7 +971,12 @@ def cmd_serie(args):
     if desde > hasta:
         raise ErrorCarburantes("--desde es posterior a --hasta")
     provincia = resolver_provincia(args.provincia)
-    producto = resolver_producto(args.producto)
+    productos_ = resolver_productos(args.producto)
+    if len(productos_) > 1:
+        raise ErrorCarburantes(
+            "serie va de un producto cada vez; pide uno solo, por ejemplo --producto GOA"
+        )
+    producto = productos_[0]
     campo = campo_de(producto)
     dias = [(desde + dt.timedelta(days=i)) for i in range((hasta - desde).days + 1)]
     if not provincia:
@@ -1011,7 +1112,8 @@ def main(argv=None):
 
     p = sub.add_parser("precio", help="precios de ahora mismo", parents=[compartidas])
     p.add_argument("--provincia", metavar="P", help="provincia por nombre o código")
-    p.add_argument("--producto", metavar="ABREV", help="producto (GOA por defecto)")
+    p.add_argument("--producto", metavar="ABREV[,ABREV]",
+                   help="producto (GOA por defecto); varios separados por comas para compararlos")
     p.add_argument("--cerca", metavar="LAT,LON", help="solo estaciones cerca de esas coordenadas")
     p.add_argument("--radio", type=real_positivo, metavar="KM", help="radio de --cerca en km (5 por defecto)")
     p.add_argument("--orden", choices=("precio", "distancia"), default="precio",
@@ -1023,7 +1125,8 @@ def main(argv=None):
     p = sub.add_parser("dia", help="precios de un día pasado", parents=[compartidas])
     p.add_argument("fecha", metavar="FECHA", help="día a consultar (2026-11-20, 20-11-2026 o 'ayer')")
     p.add_argument("--provincia", metavar="P", help="provincia por nombre o código")
-    p.add_argument("--producto", metavar="ABREV", help="producto (GOA por defecto)")
+    p.add_argument("--producto", metavar="ABREV[,ABREV]",
+                   help="producto (GOA por defecto); varios separados por comas para compararlos")
     filtros(p)
     comun(p)
     p.set_defaults(func=cmd_dia)
@@ -1032,7 +1135,8 @@ def main(argv=None):
     p.add_argument("--desde", metavar="FECHA", help="primer día (hace 30 días por defecto)")
     p.add_argument("--hasta", metavar="FECHA", help="último día (ayer por defecto)")
     p.add_argument("--provincia", metavar="P", help="provincia por nombre o código")
-    p.add_argument("--producto", metavar="ABREV", help="producto (GOA por defecto)")
+    p.add_argument("--producto", metavar="ABREV",
+                   help="producto (GOA por defecto); serie mira uno cada vez")
     filtros(p)
     comun(p)
     p.set_defaults(func=cmd_serie)

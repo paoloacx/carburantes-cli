@@ -298,6 +298,88 @@ class Comandos(Base):
         _, salida, _ = self.ejecutar("precio", "--provincia", "Madrid", "--municipio", "madrid", "--json")
         self.assertEqual([f["id"] for f in json.loads(salida)], ["4710"])
 
+    def test_comparar_dos_productos(self):
+        codigo, salida, errores = self.ejecutar(
+            "precio", "--provincia", "Madrid", "--producto", "GOA,G95E5"
+        )
+        self.assertEqual(codigo, 0)
+        filas = salida.strip().splitlines()
+        self.assertEqual(
+            filas[0].split(),
+            ["fecha", "municipio", "rótulo", "GOA", "G95E5", "dirección", "id"],
+        )
+        self.assertIn("GOA, G95E5", errores)
+        # la estación que no vende gasóleo sale con raya, no desaparece
+        self.assertIn("—", "\n".join(filas))
+
+    def test_comparar_json(self):
+        _, salida, _ = self.ejecutar(
+            "precio", "--provincia", "Madrid", "--producto", "GOA,G95E5", "--json"
+        )
+        datos = json.loads(salida)
+        self.assertEqual(
+            list(datos[0]),
+            ["fecha", "municipio", "rotulo", "GOA", "G95E5", "direccion", "id"],
+        )
+        self.assertEqual([d["id"] for d in datos], ["13166", "13633", "4710", "9999"])
+        self.assertIsNone(datos[-1]["GOA"])
+        self.assertEqual(datos[0]["G95E5"], 1.549)
+
+    def test_comparar_csv(self):
+        _, salida, _ = self.ejecutar(
+            "precio", "--provincia", "Madrid", "--producto", "GOA,G95E5", "--csv"
+        )
+        lineas = salida.strip().splitlines()
+        self.assertEqual(lineas[0], "fecha,municipio,rotulo,GOA,G95E5,direccion,id")
+        self.assertTrue(lineas[1].startswith("2026-11-29,Fuenlabrada,BALLENOIL,1.439,1.549,"))
+
+    def test_comparar_vacio_tambien_es_valido(self):
+        _, salida, _ = self.ejecutar(
+            "precio", "--provincia", "Madrid", "--producto", "GOA,G95E5",
+            "--municipio", "NoExiste", "--json",
+        )
+        self.assertEqual(json.loads(salida), [])
+
+    def test_comparar_en_un_dia(self):
+        _, salida, errores = self.ejecutar(
+            "dia", "2026-11-20", "--provincia", "Madrid", "--producto", "GOA,G95E5", "--json"
+        )
+        self.assertIn("GOA, G95E5", errores)
+        self.assertEqual(
+            list(json.loads(salida)[0])[:4], ["fecha", "municipio", "rotulo", "GOA"]
+        )
+
+    def test_comparar_cerca_lleva_km(self):
+        _, salida, _ = self.ejecutar(
+            "precio", "--provincia", "Madrid", "--producto", "GOA,G95E5",
+            "--cerca", "40.28,-3.79", "--radio", "10", "--json",
+        )
+        fila = json.loads(salida)[0]
+        self.assertEqual(list(fila)[:3], ["fecha", "distancia_km", "municipio"])
+
+    def test_comparar_serie_lo_rechaza(self):
+        codigo, _, errores = self.ejecutar(
+            "serie", "--provincia", "Madrid", "--producto", "GOA,G95E5"
+        )
+        self.assertEqual(codigo, 2)
+        self.assertIn("un producto cada vez", errores)
+
+    def test_comparar_producto_sin_precio(self):
+        codigo, _, errores = self.ejecutar(
+            "precio", "--provincia", "Madrid", "--producto", "GOA,GNAV"
+        )
+        self.assertEqual(codigo, 2)
+        self.assertIn("no tiene precio", errores)
+
+    def test_producto_repetido_cuenta_una_vez(self):
+        _, salida, _ = self.ejecutar(
+            "precio", "--provincia", "Madrid", "--producto", "GOA,GOA", "--json"
+        )
+        self.assertEqual(
+            list(json.loads(salida)[0]),
+            ["fecha", "precio", "municipio", "rotulo", "direccion", "id"],
+        )
+
     def test_cerca_distancia_y_orden(self):
         _, salida, errores = self.ejecutar(
             "precio", "--provincia", "Madrid", "--cerca", "40.4168,-3.7038", "--radio", "3",
