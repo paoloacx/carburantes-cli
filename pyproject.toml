@@ -1,0 +1,8 @@
+[tool.ruff]
+# Esto no empaqueta nada: el CLI se ejecuta tal cual. Solo configura el lint.
+target-version = "py39"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
