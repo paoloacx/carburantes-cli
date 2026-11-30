@@ -370,6 +370,12 @@ args = ["/ruta/a/carburantes-cli/carburantes-mcp"]
 | `precio_actual` | precios vigentes de un combustible en una provincia o municipio, de barato a caro |
 | `gasolineras_mas_baratas` | las más baratas, ya ordenadas: 5 por defecto, 20 como máximo |
 | `detalle_gasolinera` | la ficha de una estación por su IDEESS y, si se piden, sus últimos 7 días de precio |
+| `historico` | la serie diaria ya cargada en D1 (evolución por combustible o comparativa entre provincias) |
+
+Así queda el reparto: **el detalle por gasolinera se pide en vivo** (siempre al
+día, sin gastar cuota) y **la historia diaria agregada vive en D1** para las
+gráficas. `historico` lee esa misma base a través del Worker, sin tocar al
+ministerio; con `CARBURANTES_HISTORICO` se apunta a otro Worker.
 
 Los límites de la API se comprueban en el servidor: **7 días** por consulta,
 **20 resultados** y **30 minutos de caché**. Si se pide más, la herramienta
@@ -428,7 +434,8 @@ CREATE TABLE detalle_dia (
 ### Carga inicial, por lotes y reanudable
 
 ```sh
-python3 d1/cargar.py --desde 2025-12-01 --hasta 2026-11-29 --detalle 3
+# solo el agregado, que es lo que dibujan las gráficas
+python3 d1/cargar.py --desde 2023-01-01 --hasta 2026-11-29
 ```
 
 Descarga el fichero de cada día (12 MB con todas las provincias), agrega y
@@ -472,7 +479,7 @@ A 30 de noviembre de 2026:
 | Base | Contenido | Filas | Tamaño real |
 |---|---|---|---|
 | `carburantes-agregado` | **1.427 días, del 2023-01-01 al 2026-11-29** | 221.185 | **20,4 MB** (4 % de 500 MB) |
-| `carburantes-detalle-2026` | 3 días, del 2026-11-27 al 2026-11-29 | 34.081 | **2,6 MB** (1 % de 500 MB) |
+| `carburantes-detalle-2026` | 3 días de prueba (2026-11-27 a 2026-11-29); no crece | 34.081 | **2,6 MB** (1 % de 500 MB) |
 
 En la cuenta de Cloudflare hay **54,9 MB** de 5 GB (4 de 10 bases); estas dos
 suman 23 MB. Repetir la carga de un día ya cargado escribe 0 filas y no duplica
@@ -483,20 +490,23 @@ va una base por año, sin llegar nunca a los 500 MB.
 
 ### Lo que falta, y por qué
 
-- **Historia completa**: quedan 2007-2022, unos 5.850 días. Son ~70 GB de
-  descargas (12 MB por día) y unas 10 horas al ritmo medido (0,5 días/s con
-  cuatro descargas en paralelo), y ~910.000 filas más. Es cuestión de tiempo,
-  no de espacio: el agregado entero de 19 años ocuparía ~90 MB de los 500.
-- **Detalle de años enteros**: un año son ~11.360 estaciones al día ≈ 4,1 M
-  filas y ~340 MB. Cargar un año entero de detalle es una tarea de muchas
-  pasadas; hoy están los días más recientes. El cargador crea y llena la base de
-  cada año cuando le toca, y para a los 4 GB.
+El reparto es a propósito: **el detalle por estación no se guarda**, se pregunta
+en vivo con el MCP. Guardarlo costaría 4,15 M filas por año —unos 42 días de
+cuota de escritura y ~340 MB— para algo que el ministerio ya sirve al momento.
+
+- **Agregado**: hoy llega al 2023-01-01. Extenderlo a 2007 es opcional: son
+  ~5.850 días, ~70 GB de descargas y unas 9 pasadas de 90.000 filas (una al día,
+  por el aviso de Cloudflare). El agregado completo de 19 años ocuparía ~110 MB,
+  así que es cuestión de tiempo, no de espacio.
+- **Detalle**: los 3 días que hay son una muestra de que el esquema funciona.
+  Si algún día hiciera falta más, `--detalle N` guarda los N días más recientes
+  del rango, en una base por año que nunca pasa de 500 MB.
 - **Detalle antiguo**: no se carga, tal como pedías.
 
 Nota medida: el tope de 100.000 filas escritas al día del plan gratuito no llegó
-a cortar en esta cuenta (se escribieron ~255.000 entre agregado y detalle), pero
-el cargador lo respeta igualmente con `--max-filas`, que es lo que permite
-reanudar en varias pasadas sin sustos.
+a cortar en la primera carga (se escribieron ~255.000 entre agregado y detalle),
+pero Cloudflare avisó del consumo: a partir de ahí se respeta con `--max-filas`
+en pasadas de ~90.000 filas.
 
 ## Tests
 
@@ -504,12 +514,12 @@ reanudar en varias pasadas sin sustos.
 python -m unittest discover -s tests -v
 ```
 
-Las 97 pruebas no tocan la red: la API se sustituye por respuestas fijas y
+Las 107 pruebas no tocan la red: la API se sustituye por respuestas fijas y
 Cloudflare por un doble. Cubren el parseo de precios y fechas, los catálogos,
 los filtros, el orden, el formato de las tres salidas, la comparación de
 productos, la ficha de una estación con `--id`, la caché y los códigos de
-salida; en `tests/test_mcp.py` el protocolo MCP, los límites de la API y su
-caché de 30 minutos; y en `tests/test_d1.py` los agregados, el escapado del SQL
+salida; en `tests/test_mcp.py` el protocolo MCP, los límites de la API, la caché
+de 30 minutos y la herramienta `historico`; y en `tests/test_d1.py` los agregados, el escapado del SQL
 y el troceado de los INSERT del cargador. El CI las pasa en Python 3.9, 3.11 y
 3.13, comprueba la sintaxis del Worker y `ruff` revisa el estilo.
 

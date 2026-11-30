@@ -4,10 +4,16 @@
 
 """carburantes-mcp — servidor MCP local para el CLI `carburantes`.
 
-No sabe nada de la API del ministerio: cada herramienta ejecuta
-`carburantes ... --json` y devuelve su salida. Los límites que impone la API
-—7 días por consulta, 20 resultados y una caché de 30 minutos— se comprueban
-aquí y se explican en el error, sin recortar la petición por detrás.
+Hay dos fuentes y ninguna lógica propia:
+
+- el CLI, que consulta al ministerio en vivo (precios de ahora, las más
+  baratas y la ficha de cada gasolinera, con sus últimos días);
+- la API del Worker de Cloudflare, que sirve la historia diaria agregada de
+  las gráficas (`historico`), ya en D1.
+
+Los límites del ministerio —7 días por consulta, 20 resultados y una caché de
+30 minutos— se comprueban aquí y se explican en el error, sin recortar la
+petición por detrás.
 
 Se habla con él por la entrada y la salida estándar (JSON-RPC 2.0, una línea
 por mensaje), que es lo que espera un cliente MCP con transporte stdio:
@@ -21,6 +27,7 @@ Variables de entorno:
     CARBURANTES_MCP_CACHE  directorio de la caché (por defecto ~/.cache/carburantes-mcp)
     CARBURANTES_MCP_TTL    segundos de vida de la caché (30 minutos por defecto)
     CARBURANTES_MCP_TIMEOUT segundos de espera del CLI (300 por defecto)
+    CARBURANTES_HISTORICO  URL del Worker con la historia (por defecto, la del proyecto)
 """
 
 from __future__ import annotations
@@ -29,13 +36,22 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NOMBRE = "carburantes"
+
+# Worker de solo lectura con la historia agregada en D1
+HISTORICO = "https://carburantes-precios.paolocorreyero.workers.dev"
+VISTAS = ("evolucion", "comparativa")
 
 PROTOCOLOS = ("2025-06-18", "2025-03-26", "2024-11-05")
 PROTOCOLO_POR_DEFECTO = "2024-11-05"
@@ -226,6 +242,114 @@ def argumentos_de_precio(argumentos, limite_por_defecto):
 
 
 # --------------------------------------------------------------------------
+# historia (API del Worker)
+# --------------------------------------------------------------------------
+
+
+def historico_base():
+    return (os.environ.get("CARBURANTES_HISTORICO") or HISTORICO).rstrip("/")
+
+
+def descargar_url(url):
+    peticion = urllib.request.Request(
+        url, headers={"Accept": "application/json", "User-Agent": "carburantes-mcp/" + VERSION}
+    )
+    with urllib.request.urlopen(peticion, timeout=30) as respuesta:
+        return respuesta.read()
+
+
+def consultar_url(url):
+    """La respuesta del Worker, con la misma caché de 30 minutos."""
+    clave = "url-" + hashlib.sha256(url.encode("utf-8")).hexdigest()
+    datos = cache_leer(clave)
+    if datos is not None:
+        return datos
+    try:
+        datos = json.loads(descargar_url(url).decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        cuerpo = exc.read().decode("utf-8", "replace")
+        try:
+            mensaje = json.loads(cuerpo).get("error") or ""
+        except ValueError:
+            mensaje = ""
+        raise ErrorHerramienta(mensaje or "el histórico respondió {}".format(exc.code))
+    except (urllib.error.URLError, OSError) as exc:
+        raise ErrorHerramienta(
+            "no se pudo consultar el histórico en {}: {}".format(historico_base(), exc)
+        )
+    except ValueError:
+        raise ErrorHerramienta("el histórico no devolvió JSON")
+    cache_escribir(clave, datos)
+    return datos
+
+
+def sin_acentos(texto):
+    descompuesto = unicodedata.normalize("NFKD", str(texto))
+    return "".join(c for c in descompuesto if not unicodedata.combining(c)).casefold().strip()
+
+
+def codigo_provincia(valor):
+    """'Madrid' o '28' → '28'. Sin valor, '' (España entera)."""
+    if not valor:
+        return ""
+    if re.fullmatch(r"\d{1,2}", valor):
+        return valor.zfill(2)
+    # el catálogo lo resuelve el CLI, que ya sabe de acentos y nombres
+    filas = consultar(["provincias", valor])
+    if not isinstance(filas, list) or not filas:
+        raise ErrorHerramienta("ninguna provincia coincide con {!r}".format(valor))
+    exactas = [f for f in filas if sin_acentos(f.get("provincia", "")) == sin_acentos(valor)]
+    if len(exactas) == 1:
+        return exactas[0]["codigo"]
+    if len(filas) > 1:
+        raise ErrorHerramienta(
+            "{} provincias coinciden con {!r}: {}".format(
+                len(filas), valor, ", ".join(str(f.get("provincia")) for f in filas[:8])
+            )
+        )
+    return filas[0]["codigo"]
+
+
+def fecha_iso(valor, nombre):
+    if valor is None:
+        return ""
+    if not isinstance(valor, str):
+        raise ErrorHerramienta("{} debe ser una fecha AAAA-MM-DD".format(nombre))
+    limpia = valor.strip()
+    if not limpia:
+        return ""
+    try:
+        return dt.date.fromisoformat(limpia).isoformat()
+    except ValueError:
+        raise ErrorHerramienta(
+            "{} debe ser una fecha real con esta forma: AAAA-MM-DD (ha llegado {!r})".format(
+                nombre, valor
+            )
+        )
+
+
+def historico(argumentos):
+    """La serie diaria que ya está en D1: evolución o comparativa."""
+    vista = (texto(argumentos.get("vista"), "vista") or "evolucion").lower()
+    if vista not in VISTAS:
+        raise ErrorHerramienta("vista debe ser {} o {}".format(*VISTAS))
+    combustible = texto(argumentos.get("combustible"), "combustible") or "GOA"
+    consulta = {"combustible": combustible}
+    if vista == "evolucion":
+        provincia = codigo_provincia(texto(argumentos.get("provincia"), "provincia"))
+        if provincia:
+            consulta["provincia"] = provincia
+    elif texto(argumentos.get("provincia"), "provincia"):
+        raise ErrorHerramienta("la comparativa no lleva provincia: compara todas")
+    for clave in ("desde", "hasta"):
+        fecha = fecha_iso(argumentos.get(clave), clave)
+        if fecha:
+            consulta[clave] = fecha
+    url = historico_base() + "/api/" + vista + "?" + urllib.parse.urlencode(consulta)
+    return consultar_url(url)
+
+
+# --------------------------------------------------------------------------
 # herramientas
 # --------------------------------------------------------------------------
 
@@ -380,6 +504,47 @@ HERRAMIENTAS = [
             "additionalProperties": False,
         },
         "funcion": detalle_gasolinera,
+    },
+    {
+        "name": "historico",
+        "description": (
+            "Historia diaria de precios ya guardada en Cloudflare (desde 2023): "
+            "evolución de un combustible, con provincia opcional, o comparativa "
+            "entre provincias. Es la misma base que dibuja la página, así que no "
+            "consume consultas al ministerio ni gasta la cuota de escritura."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "vista": {
+                    "type": "string",
+                    "enum": list(VISTAS),
+                    "default": "evolucion",
+                    "description": "evolucion: serie diaria de un combustible. "
+                                   "comparativa: media del periodo por provincia.",
+                },
+                "combustible": {
+                    "type": "string",
+                    "default": "GOA",
+                    "description": "GOA (gasóleo A, por defecto), G95E5 o G98E5.",
+                },
+                "provincia": {
+                    "type": "string",
+                    "description": "Provincia por nombre o código: 'Madrid', '28'. "
+                                   "Vacío o sin poner = España entera (solo en evolucion).",
+                },
+                "desde": {
+                    "type": "string",
+                    "description": "Primer día, AAAA-MM-DD (por defecto, el año móvil).",
+                },
+                "hasta": {
+                    "type": "string",
+                    "description": "Último día, AAAA-MM-DD (por defecto, el más reciente cargado).",
+                },
+            },
+            "additionalProperties": False,
+        },
+        "funcion": historico,
     },
 ]
 

@@ -13,6 +13,9 @@ import pathlib
 import shutil
 import tempfile
 import unittest
+import urllib.error
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 
@@ -78,7 +81,10 @@ class Protocolo(Base):
     def test_lista_las_tres_herramientas(self):
         respuesta = self.modulo.procesar({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         nombres = [h["name"] for h in respuesta["result"]["tools"]]
-        self.assertEqual(nombres, ["precio_actual", "gasolineras_mas_baratas", "detalle_gasolinera"])
+        self.assertEqual(
+            nombres,
+            ["precio_actual", "gasolineras_mas_baratas", "detalle_gasolinera", "historico"],
+        )
         for herramienta in respuesta["result"]["tools"]:
             self.assertEqual(herramienta["inputSchema"]["type"], "object")
 
@@ -218,6 +224,94 @@ class Limites(Base):
         resultado = self.herramienta("detalle_gasolinera", id="3118", dias=-1)
         self.assertTrue(resultado["isError"])
         self.assertIn("negativo", self.texto(resultado))
+
+
+class Historico(Base):
+    def setUp(self):
+        super().setUp()
+        self.urls = []
+        self.respuesta_http = {"consulta": {"combustible": "GOA"}, "filas": [{"fecha": "2026-01-01"}]}
+        self.modulo.descargar_url = self.descargar_falso
+
+    def descargar_falso(self, url):
+        self.urls.append(url)
+        return json.dumps(self.respuesta_http).encode("utf-8")
+
+    def test_evolucion_va_a_la_api_del_worker(self):
+        resultado = self.herramienta("historico", combustible="GOA", provincia="28",
+                                     desde="2026-01-01", hasta="2026-11-29")
+        self.assertEqual(self.datos(resultado), self.respuesta_http)
+        self.assertEqual(len(self.urls), 1)
+        self.assertTrue(self.urls[0].startswith(self.modulo.HISTORICO + "/api/evolucion?"))
+        self.assertIn("combustible=GOA", self.urls[0])
+        self.assertIn("provincia=28", self.urls[0])
+        self.assertIn("desde=2026-01-01", self.urls[0])
+        self.assertIn("hasta=2026-11-29", self.urls[0])
+
+    def test_resuelve_el_nombre_de_la_provincia_con_el_cli(self):
+        self.respuesta = [{"codigo": "28", "provincia": "MADRID", "ccaa": "Madrid"}]
+        resultado = self.herramienta("historico", provincia="Madrid")
+        self.assertFalse(resultado["isError"], self.texto(resultado))
+        self.assertEqual(self.llamadas, [["provincias", "Madrid"]])
+        self.assertIn("provincia=28", self.urls[0])
+
+    def test_provincia_ambigua(self):
+        self.respuesta = [
+            {"codigo": "28", "provincia": "MADRID", "ccaa": "Madrid"},
+            {"codigo": "29", "provincia": "MÁLAGA", "ccaa": "Andalucía"},
+        ]
+        resultado = self.herramienta("historico", provincia="ma")
+        self.assertTrue(resultado["isError"])
+        self.assertIn("provincias coinciden", self.texto(resultado))
+
+    def test_comparativa_no_lleva_provincia(self):
+        resultado = self.herramienta("historico", vista="comparativa", combustible="G95E5")
+        self.assertFalse(resultado["isError"], self.texto(resultado))
+        self.assertIn("/api/comparativa?", self.urls[0])
+        self.assertNotIn("provincia=", self.urls[0])
+
+    def test_comparativa_con_provincia_es_error(self):
+        resultado = self.herramienta("historico", vista="comparativa", provincia="28")
+        self.assertTrue(resultado["isError"])
+        self.assertIn("no lleva provincia", self.texto(resultado))
+        self.assertEqual(self.urls, [])
+
+    def test_vista_desconocida(self):
+        resultado = self.herramienta("historico", vista="inventada")
+        self.assertTrue(resultado["isError"])
+        self.assertIn("vista debe ser", self.texto(resultado))
+
+    def test_fecha_imposible(self):
+        for fecha in ("2026-13-01", "2026-02-30", "ayer"):
+            resultado = self.herramienta("historico", desde=fecha)
+            self.assertTrue(resultado["isError"], fecha)
+            self.assertIn("AAAA-MM-DD", self.texto(resultado))
+
+    def test_error_http_del_worker(self):
+        cuerpo = io.BytesIO(b'{"error":"desde es posterior a hasta"}')
+
+        def falla(url):
+            raise urllib.error.HTTPError(url, 400, "mal", {}, cuerpo)
+
+        self.modulo.descargar_url = falla
+        resultado = self.herramienta("historico", desde="2026-11-29", hasta="2026-01-01")
+        cuerpo.close()
+        self.assertTrue(resultado["isError"])
+        self.assertIn("desde es posterior a hasta", self.texto(resultado))
+
+    def test_sin_conexion(self):
+        def falla(url):
+            raise urllib.error.URLError("sin red")
+
+        self.modulo.descargar_url = falla
+        resultado = self.herramienta("historico")
+        self.assertTrue(resultado["isError"])
+        self.assertIn("no se pudo consultar el histórico", self.texto(resultado))
+
+    def test_cache_de_30_minutos(self):
+        self.herramienta("historico", provincia="28")
+        self.herramienta("historico", provincia="28")
+        self.assertEqual(len(self.urls), 1)
 
 
 class Cache(Base):

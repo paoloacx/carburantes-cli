@@ -14,6 +14,11 @@ cuenta, así que la carga va de lo más reciente hacia atrás, se para antes de
 llegar al tope (`--max-filas`) y apunta cada día terminado en la tabla `carga`:
 volver a ejecutarlo continúa donde lo dejó, sin duplicar filas (ON CONFLICT).
 
+Por defecto solo carga el agregado (`--detalle 0`): el detalle por gasolinera
+—11.360 filas al día, unos 42 días de cuota por cada año— se consulta en vivo
+con el MCP, que para eso está. Con `--detalle N` se guardan los N días más
+recientes del rango pedido.
+
 Tamaños del plan gratuito que se respetan aquí: 500 MB por base, 10 bases y
 5 GB en la cuenta. El cargador no pasa de 4 GB en total, reparte el detalle en
 bases de 500 MB y mide el tamaño real al terminar.
@@ -385,8 +390,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Carga la historia de carburantes en Cloudflare D1.")
     parser.add_argument("--desde", metavar="FECHA", help="primer día (por defecto, 365 días atrás)")
     parser.add_argument("--hasta", metavar="FECHA", help="último día (ayer por defecto)")
-    parser.add_argument("--detalle", type=int, default=2, metavar="N",
-                        help="días recientes con detalle por gasolinera (0 = sin detalle)")
+    parser.add_argument("--detalle", type=int, default=0, metavar="N",
+                        help="días recientes con detalle por gasolinera (0 por defecto: el "
+                             "detalle se consulta en vivo con el MCP)")
     parser.add_argument("--max-filas", type=int, default=85000, metavar="N",
                         help="tope de filas escritas en esta pasada (100.000 es el del plan gratuito)")
     parser.add_argument("--trabajos", type=int, default=4, metavar="N", help="descargas en paralelo")
