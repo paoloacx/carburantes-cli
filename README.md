@@ -467,32 +467,36 @@ Para desplegar: `npx wrangler deploy --config worker/wrangler.toml`.
 
 ### Qué hay cargado
 
-La primera pasada (30 de noviembre de 2026) dejó esto:
+A 30 de noviembre de 2026:
 
 | Base | Contenido | Filas | Tamaño real |
 |---|---|---|---|
-| `carburantes-agregado` | 364 días, del 2025-12-01 al 2026-11-29 | 56.420 | **3,7 MB** (1 % de 500 MB) |
+| `carburantes-agregado` | **1.427 días, del 2023-01-01 al 2026-11-29** | 221.185 | **20,4 MB** (4 % de 500 MB) |
 | `carburantes-detalle-2026` | 3 días, del 2026-11-27 al 2026-11-29 | 34.081 | **2,6 MB** (1 % de 500 MB) |
 
-En la cuenta de Cloudflare hay **40,5 MB** de 5 GB: 36 MB son de otros proyectos
-y estas dos bases suman 6,3 MB. La pasada escribió unas 90.000 filas, dentro del
-tope de 100.000 al día. Repetirla escribe 0 filas y no duplica nada.
+En la cuenta de Cloudflare hay **54,9 MB** de 5 GB (4 de 10 bases); estas dos
+suman 23 MB. Repetir la carga de un día ya cargado escribe 0 filas y no duplica
+nada: está comprobado.
 
 El detalle ocupa unos 81 bytes por fila: un año entero serían ~340 MB y por eso
 va una base por año, sin llegar nunca a los 500 MB.
 
 ### Lo que falta, y por qué
 
-- **Historia completa**: 2007-2026 son unos 7.270 días × 155 filas ≈ 1,1 M
-  filas. Con 100.000 escrituras al día hacen falta unas 12 pasadas del
-  cargador; no caben en una sesión. El cargador deja apuntado cada día, así que
-  la siguiente pasada sigue donde quedó.
+- **Historia completa**: quedan 2007-2022, unos 5.850 días. Son ~70 GB de
+  descargas (12 MB por día) y unas 10 horas al ritmo medido (0,5 días/s con
+  cuatro descargas en paralelo), y ~910.000 filas más. Es cuestión de tiempo,
+  no de espacio: el agregado entero de 19 años ocuparía ~90 MB de los 500.
 - **Detalle de años enteros**: un año son ~11.360 estaciones al día ≈ 4,1 M
-  filas y ~42 pasadas diarias. Por eso hoy solo están los días más recientes.
-  Las bases de detalle están creadas y vacías de años anteriores; el cargador
-  las crea y llena solo cuando le toca.
-- **Detalle antiguo**: no se carga, tal como pedías. El agregado sí llega más
-  atrás en cuanto se hagan más pasadas.
+  filas y ~340 MB. Cargar un año entero de detalle es una tarea de muchas
+  pasadas; hoy están los días más recientes. El cargador crea y llena la base de
+  cada año cuando le toca, y para a los 4 GB.
+- **Detalle antiguo**: no se carga, tal como pedías.
+
+Nota medida: el tope de 100.000 filas escritas al día del plan gratuito no llegó
+a cortar en esta cuenta (se escribieron ~255.000 entre agregado y detalle), pero
+el cargador lo respeta igualmente con `--max-filas`, que es lo que permite
+reanudar en varias pasadas sin sustos.
 
 ## Tests
 

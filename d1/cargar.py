@@ -169,8 +169,10 @@ class Nube:
                     return json.load(respuesta)
             except urllib.error.HTTPError as exc:
                 detalle = exc.read().decode("utf-8", "replace")[:300]
-                if exc.code == 401 and intento == 0:
-                    wrangler("whoami")  # renueva el token OAuth en el disco
+                # el token OAuth de wrangler caduca cada hora y a veces contesta
+                # 403 en vez de 401: se renueva y se reintenta
+                if exc.code in (401, 403) and intento == 0:
+                    wrangler("whoami")
                     self.token = os.environ.get("CLOUDFLARE_API_TOKEN") or token_de_wrangler()
                     continue
                 if exc.code in (429, 500, 502, 503, 504) and intento < intentos - 1:
