@@ -471,11 +471,11 @@ La primera pasada (30 de noviembre de 2026) dejó esto:
 
 | Base | Contenido | Filas | Tamaño real |
 |---|---|---|---|
-| `carburantes-agregado` | 364 días, del 2025-12-01 al 2026-11-29 | 56.420 | **4,2 MB** (1 % de 500 MB) |
+| `carburantes-agregado` | 364 días, del 2025-12-01 al 2026-11-29 | 56.420 | **3,7 MB** (1 % de 500 MB) |
 | `carburantes-detalle-2026` | 3 días, del 2026-11-27 al 2026-11-29 | 34.081 | **2,6 MB** (1 % de 500 MB) |
 
 En la cuenta de Cloudflare hay **40,5 MB** de 5 GB: 36 MB son de otros proyectos
-y estas dos bases suman 6,8 MB. La pasada escribió unas 90.000 filas, dentro del
+y estas dos bases suman 6,3 MB. La pasada escribió unas 90.000 filas, dentro del
 tope de 100.000 al día. Repetirla escribe 0 filas y no duplica nada.
 
 El detalle ocupa unos 81 bytes por fila: un año entero serían ~340 MB y por eso
