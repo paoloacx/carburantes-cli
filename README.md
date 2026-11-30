@@ -377,19 +377,137 @@ devuelve un error que explica el límite y no recorta la petición en silencio.
 La caché va a `$CARBURANTES_MCP_CACHE` o `~/.cache/carburantes-mcp`, y
 `CARBURANTES_MCP_TTL` cambia su vida en segundos.
 
+## Historia en Cloudflare D1
+
+Las gráficas de todo lo cargado están en:
+
+**https://carburantes-precios.paolocorreyero.workers.dev**
+
+Una línea por combustible, selector de provincia (o España entera) y rango de
+fechas, más una comparativa entre provincias del periodo elegido. Todo con el
+plan gratuito de Cloudflare: un Worker, dos bases D1 y un cron. Sin R2, sin
+colas y sin tarjeta.
+
+### Endpoints de solo lectura
+
+| Endpoint | Qué devuelve |
+|---|---|
+| `GET /api/rango` | primera y última fecha cargadas, filas, provincias y combustibles |
+| `GET /api/evolucion?combustible=GOA&provincia=28&desde=2026-01-01&hasta=2026-11-29` | media, mínimo, máximo y estaciones de cada día; sin `provincia`, España entera ponderada por estaciones |
+| `GET /api/comparativa?combustible=GOA&desde=…&hasta=…` | media del periodo por provincia, de la más barata a la más cara |
+| `GET /api/estado` | días y filas cargadas por combustible |
+
+### Tablas
+
+`carburantes-agregado`:
+
+```sql
+CREATE TABLE agregado_diario (
+  fecha TEXT NOT NULL, provincia TEXT NOT NULL, combustible TEXT NOT NULL,
+  medio REAL NOT NULL, minimo REAL NOT NULL, maximo REAL NOT NULL,
+  estaciones INTEGER NOT NULL,
+  PRIMARY KEY (provincia, combustible, fecha)
+) WITHOUT ROWID;
+```
+
+La clave primaria **es** el índice por (provincia, combustible, fecha) que
+piden las gráficas. `WITHOUT ROWID` evita guardar cada fila dos veces (tabla e
+índice): en el plan gratuito las escrituras son el recurso escaso, y así cuestan
+la mitad (1 escritura por fila en vez de 1,5, medido).
+
+Detalle por gasolinera, una base por año (`carburantes-detalle-2026`, …):
+
+```sql
+CREATE TABLE detalle_dia (
+  fecha TEXT NOT NULL, id_estacion TEXT NOT NULL, provincia TEXT NOT NULL,
+  municipio TEXT, rotulo TEXT, goa REAL, g95e5 REAL, g98e5 REAL,
+  PRIMARY KEY (fecha, id_estacion)
+) WITHOUT ROWID;
+```
+
+### Carga inicial, por lotes y reanudable
+
+```sh
+python3 d1/cargar.py --desde 2025-12-01 --hasta 2026-11-29 --detalle 3
+```
+
+Descarga el fichero de cada día (12 MB con todas las provincias), agrega y
+escribe por lotes. Cada día terminado se apunta en la tabla `carga`, y los
+`INSERT … ON CONFLICT DO UPDATE` no duplican filas: se puede repetir sin miedo.
+Va de lo más reciente hacia atrás y se para antes de agotar las 100.000 filas
+diarias del plan gratuito (`--max-filas`), así que la historia se completa en
+varias pasadas. La autenticación sale de `CLOUDFLARE_API_TOKEN` o del token de
+`wrangler login`.
+
+### Actualización diaria
+
+El cron `*/15 * * * *` del Worker agrega **una provincia por invocación**: con 96
+huecos al día, a cada una de las 52 provincias le toca casi dos veces. Descarga
+su fichero del día cerrado y hace upsert de tres filas. Cabe de sobra en los
+10 ms de CPU del plan gratuito (medido: 3,8 ms parsear y agregar un fichero
+provincial). Se puede disparar a mano:
+
+```sh
+npx wrangler dev --remote --test-scheduled --config worker/wrangler.toml
+curl "http://localhost:8787/__scheduled?cron=*"
+```
+
+Para desplegar: `npx wrangler deploy --config worker/wrangler.toml`.
+
+### Límites del plan gratuito
+
+| Límite | Valor | Cómo se respeta |
+|---|---|---|
+| Filas escritas | 100.000/día en la cuenta | carga por pasadas, con tope en `--max-filas` |
+| Tamaño por base | 500 MB | el detalle cambia de base al 95 % |
+| Bases | 10 (2 ya ocupadas por otros proyectos) | 1 de agregado + hasta 7 de detalle |
+| Total de la cuenta | 5 GB; aquí no se pasa de 4 GB | el cargador para al llegar |
+| CPU del Worker | 10 ms por invocación | una provincia por invocación |
+| Cron triggers | 5 por cuenta | se usa uno |
+
+### Qué hay cargado
+
+La primera pasada (30 de noviembre de 2026) dejó esto:
+
+| Base | Contenido | Filas | Tamaño real |
+|---|---|---|---|
+| `carburantes-agregado` | 364 días, del 2025-12-01 al 2026-11-29 | 56.420 | **4,2 MB** (1 % de 500 MB) |
+| `carburantes-detalle-2026` | 3 días, del 2026-11-27 al 2026-11-29 | 34.081 | **2,6 MB** (1 % de 500 MB) |
+
+En la cuenta de Cloudflare hay **40,5 MB** de 5 GB: 36 MB son de otros proyectos
+y estas dos bases suman 6,8 MB. La pasada escribió unas 90.000 filas, dentro del
+tope de 100.000 al día. Repetirla escribe 0 filas y no duplica nada.
+
+El detalle ocupa unos 81 bytes por fila: un año entero serían ~340 MB y por eso
+va una base por año, sin llegar nunca a los 500 MB.
+
+### Lo que falta, y por qué
+
+- **Historia completa**: 2007-2026 son unos 7.270 días × 155 filas ≈ 1,1 M
+  filas. Con 100.000 escrituras al día hacen falta unas 12 pasadas del
+  cargador; no caben en una sesión. El cargador deja apuntado cada día, así que
+  la siguiente pasada sigue donde quedó.
+- **Detalle de años enteros**: un año son ~11.360 estaciones al día ≈ 4,1 M
+  filas y ~42 pasadas diarias. Por eso hoy solo están los días más recientes.
+  Las bases de detalle están creadas y vacías de años anteriores; el cargador
+  las crea y llena solo cuando le toca.
+- **Detalle antiguo**: no se carga, tal como pedías. El agregado sí llega más
+  atrás en cuanto se hagan más pasadas.
+
 ## Tests
 
 ```sh
 python -m unittest discover -s tests -v
 ```
 
-Las 90 pruebas no tocan la red: la API se sustituye por respuestas fijas. Cubren
-el parseo de precios y fechas, los catálogos, los filtros, el orden, el formato
-de las tres salidas, la comparación de productos, la ficha de una estación con
-`--id`, la caché, los códigos de salida y, en `tests/test_mcp.py`, el protocolo
-MCP, los límites de la API y la caché de 30 minutos. El CI las pasa en Python
-3.9, 3.11 y 3.13, y `ruff` revisa el estilo del CLI, del servidor MCP y de los
-tests.
+Las 97 pruebas no tocan la red: la API se sustituye por respuestas fijas y
+Cloudflare por un doble. Cubren el parseo de precios y fechas, los catálogos,
+los filtros, el orden, el formato de las tres salidas, la comparación de
+productos, la ficha de una estación con `--id`, la caché y los códigos de
+salida; en `tests/test_mcp.py` el protocolo MCP, los límites de la API y su
+caché de 30 minutos; y en `tests/test_d1.py` los agregados, el escapado del SQL
+y el troceado de los INSERT del cargador. El CI las pasa en Python 3.9, 3.11 y
+3.13, comprueba la sintaxis del Worker y `ruff` revisa el estilo.
 
 ## Licencia
 

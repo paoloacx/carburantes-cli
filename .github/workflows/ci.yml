@@ -30,14 +30,21 @@ jobs:
         run: |
           python -m py_compile carburantes
           python -m py_compile carburantes-mcp
+          python -m py_compile d1/cargar.py
 
       - name: Tests
         run: python -m unittest discover -s tests -v
+
+      - name: Worker
+        if: matrix.python-version == '3.13'
+        run: |
+          node --input-type=module --check < worker/src/index.js
+          node --input-type=module --check < worker/src/pagina.js
 
       - name: Estilo
         if: matrix.python-version == '3.13'
         run: |
           python -m pip install --quiet ruff
-          ruff check tests
+          ruff check tests d1
           ruff check --stdin-filename carburantes.py - < carburantes
           ruff check --stdin-filename carburantes_mcp.py - < carburantes-mcp

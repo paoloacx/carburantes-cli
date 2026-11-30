@@ -1,0 +1,115 @@
+"""Tests de `d1/cargar.py`, sin red: la nube se sustituye por un doble.
+
+    python -m unittest discover -s tests -v
+"""
+
+import importlib.util
+import pathlib
+import unittest
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+
+
+def cargar_modulo():
+    especificacion = importlib.util.spec_from_file_location("cargar", str(RAIZ / "d1" / "cargar.py"))
+    modulo = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(modulo)
+    return modulo
+
+
+def estacion(provincia, goa="", gasolina="", gasolina98="", ident="1", municipio="Fuenlabrada"):
+    return {
+        "IDProvincia": provincia,
+        "IDEESS": ident,
+        "Municipio": municipio,
+        "Rótulo": "BALLENOIL",
+        "Precio Gasoleo A": goa,
+        "Precio Gasolina 95 E5": gasolina,
+        "Precio Gasolina 98 E5": gasolina98,
+    }
+
+
+class NubeFalsa:
+    """Se queda con las sentencias en vez de mandarlas a Cloudflare."""
+
+    def __init__(self):
+        self.sentencias = []
+
+    def _enviar(self, base, cabecera, valores, cola):
+        self.sentencias.append((base, cabecera + ",".join(valores) + cola))
+        return len(valores)
+
+
+class Agregado(unittest.TestCase):
+    def setUp(self):
+        self.modulo = cargar_modulo()
+
+    def test_media_minimo_maximo_y_estaciones(self):
+        estaciones = [
+            estacion("28", goa="1,500", gasolina="1,200"),
+            estacion("28", goa="1,700", gasolina="", ident="2"),
+            estacion("08", goa="1,600", ident="3"),
+        ]
+        filas = sorted(self.modulo.agregar(estaciones))
+        self.assertEqual(
+            filas,
+            [
+                ("08", "GOA", 1.6, 1.6, 1.6, 1),
+                ("28", "G95E5", 1.2, 1.2, 1.2, 1),
+                ("28", "GOA", 1.6, 1.5, 1.7, 2),
+            ],
+        )
+
+    def test_estacion_sin_precios_no_genera_filas(self):
+        self.assertEqual(self.modulo.agregar([estacion("28")]), [])
+
+    def test_detalle_una_fila_por_estacion(self):
+        estaciones = [
+            estacion("28", goa="1,500", gasolina="1,200", ident="13166"),
+            estacion("28", ident="9999"),
+        ]
+        filas = self.modulo.detalle_de(estaciones, "2026-11-29")
+        self.assertEqual(
+            filas,
+            [("2026-11-29", "13166", "28", "Fuenlabrada", "BALLENOIL", 1.5, 1.2, None)],
+        )
+
+    def test_literal_escapa_comillas_y_nulos(self):
+        self.assertEqual(self.modulo.literal("O'Donnell"), "'O''Donnell'")
+        self.assertEqual(self.modulo.literal(None), "NULL")
+        self.assertEqual(self.modulo.literal(1.5), "1.5")
+        self.assertEqual(self.modulo.literal(7), "7")
+
+
+class Inserciones(unittest.TestCase):
+    def setUp(self):
+        self.modulo = cargar_modulo()
+        self.nube = self.modulo.Nube("", "")
+
+    def test_lotes_por_debajo_del_limite_de_d1(self):
+        falsa = NubeFalsa()
+        filas = [("p{}".format(i), "GOA", 1.5, 1.5, 1.5, 10) for i in range(5000)]
+        escritas = self.modulo.Nube.insertar(falsa, "base", "agregado_diario",
+                                             ["provincia", "combustible", "medio", "minimo", "maximo", "estaciones"],
+                                             filas, "provincia,combustible,fecha")
+        self.assertEqual(escritas, 5000)
+        self.assertGreater(len(falsa.sentencias), 1)
+        for _, sql in falsa.sentencias:
+            self.assertLessEqual(len(sql.encode("utf-8")), 100000)
+            self.assertIn("ON CONFLICT (provincia,combustible,fecha) DO UPDATE SET", sql)
+
+    def test_sin_filas_no_manda_nada(self):
+        falsa = NubeFalsa()
+        escritas = self.modulo.Nube.insertar(falsa, "base", "carga", ["clave"], [], "clave")
+        self.assertEqual(escritas, 0)
+        self.assertEqual(falsa.sentencias, [])
+
+    def test_numero_entiende_comas_y_puntos(self):
+        self.assertEqual(self.modulo.numero("1,819"), 1.819)
+        self.assertEqual(self.modulo.numero("1.819"), 1.819)
+        self.assertIsNone(self.modulo.numero(""))
+        self.assertIsNone(self.modulo.numero("nada"))
+
+
+if __name__ == "__main__":
+    unittest.main()

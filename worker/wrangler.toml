@@ -1,0 +1,16 @@
+name = "carburantes-precios"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Todo dentro del plan gratuito: D1, un Worker y un cron. Sin R2, sin colas y
+# sin nada que pida tarjeta.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "carburantes-agregado"
+database_id = "58216592-7c57-4c4a-94ba-6acb8917b322"
+
+# Cada 15 minutos el Worker agrega una provincia del día cerrado; con 96
+# huecos al día le toca a cada una de las 52 provincias casi dos veces.
+[triggers]
+crons = ["*/15 * * * *"]
