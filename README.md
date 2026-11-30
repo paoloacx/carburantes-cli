@@ -173,6 +173,30 @@ Los días se descargan en paralelo, seis a la vez: 30 días tardan unos 12
 segundos la primera vez. A partir de ahí, los días pasados ya están en caché y
 la misma consulta tarda décimas de segundo.
 
+### `carburantes gasolinera ID`
+
+La ficha de una estación por su IDEESS: rótulo, dirección, horario, coordenadas
+y el precio de todos los productos que vende.
+
+```sh
+$ carburantes gasolinera 3118 --provincia Madrid
+3118 · REPSOL
+CARRETERA M-114 KM. 1 28864-AJALVIR (MADRID)
+L-D: 06:00-22:00 · 40,5267, -3,4816
+producto            precio
+Gasolina 95 E5       1,549
+Gasolina 98 E5       1,709
+Gasóleo A habitual   1,819
+Diésel renovable     1,929
+```
+
+`--provincia` no hace falta, pero sin ella se descarga el fichero del país
+entero (unos 12 MB) para encontrar una sola estación. Con `--json` sale un
+objeto con los datos y la lista `productos`; con `--csv`, una fila por producto.
+
+El mismo `--id` vale para `precio`, `dia` y `serie`: `carburantes serie --id
+3118 --provincia Madrid` da el precio de esa estación día a día.
+
 ### `carburantes provincias`, `municipios` y `productos`
 
 Los listados que hacen falta para el resto: las 52 provincias con su código, los
@@ -212,6 +236,7 @@ G95E85       Gasolina 95 E85         sí
 | `--cp CP` | filtra por código postal |
 | `--localidad L` | filtra por localidad |
 | `--24h` | solo estaciones abiertas las 24 horas |
+| `--id ID` | solo la estación con ese IDEESS |
 | `--cerca LAT,LON` | solo las estaciones dentro del radio |
 | `--radio KM` | radio de `--cerca`, 5 km por defecto |
 | `--orden precio\|distancia` | orden de `--cerca`, precio por defecto |
@@ -303,17 +328,68 @@ carburantes precio --provincia Madrid --cerca 40.4168,-3.7038 --radio 5 --24h \
   --orden distancia --limite 1 --json
 ```
 
+## MCP local
+
+`carburantes-mcp` es un servidor [MCP](https://modelcontextprotocol.io) que
+expone el CLI a un cliente (Claude Desktop, Vibe, Cursor…). No tiene lógica
+propia: ejecuta `carburantes ... --json` y devuelve su salida. No hay nada que
+instalar, usa la misma biblioteca estándar que el CLI y vive en el mismo
+repositorio.
+
+```sh
+git clone https://github.com/paoloacx/carburantes-cli.git
+cd carburantes-cli
+./carburantes-mcp    # JSON-RPC por la entrada y la salida estándar
+```
+
+En un cliente MCP con transporte stdio:
+
+```json
+{
+  "mcpServers": {
+    "carburantes": {
+      "command": "python3",
+      "args": ["/ruta/a/carburantes-cli/carburantes-mcp"]
+    }
+  }
+}
+```
+
+En Vibe, en `~/.vibe/config.toml`:
+
+```toml
+[[mcp_servers]]
+name = "carburantes"
+transport = "stdio"
+command = "python3"
+args = ["/ruta/a/carburantes-cli/carburantes-mcp"]
+```
+
+| Herramienta | Qué devuelve |
+|---|---|
+| `precio_actual` | precios vigentes de un combustible en una provincia o municipio, de barato a caro |
+| `gasolineras_mas_baratas` | las más baratas, ya ordenadas: 5 por defecto, 20 como máximo |
+| `detalle_gasolinera` | la ficha de una estación por su IDEESS y, si se piden, sus últimos 7 días de precio |
+
+Los límites de la API se comprueban en el servidor: **7 días** por consulta,
+**20 resultados** y **30 minutos de caché**. Si se pide más, la herramienta
+devuelve un error que explica el límite y no recorta la petición en silencio.
+La caché va a `$CARBURANTES_MCP_CACHE` o `~/.cache/carburantes-mcp`, y
+`CARBURANTES_MCP_TTL` cambia su vida en segundos.
+
 ## Tests
 
 ```sh
 python -m unittest discover -s tests -v
 ```
 
-Las 55 pruebas no tocan la red: la API se sustituye por respuestas fijas. Cubren
+Las 90 pruebas no tocan la red: la API se sustituye por respuestas fijas. Cubren
 el parseo de precios y fechas, los catálogos, los filtros, el orden, el formato
-de las tres salidas, la comparación de productos, la caché y los códigos de
-salida. El CI las pasa en Python
-3.9, 3.11 y 3.13, y `ruff` revisa el estilo.
+de las tres salidas, la comparación de productos, la ficha de una estación con
+`--id`, la caché, los códigos de salida y, en `tests/test_mcp.py`, el protocolo
+MCP, los límites de la API y la caché de 30 minutos. El CI las pasa en Python
+3.9, 3.11 y 3.13, y `ruff` revisa el estilo del CLI, del servidor MCP y de los
+tests.
 
 ## Licencia
 

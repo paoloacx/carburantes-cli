@@ -1,0 +1,516 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Paolo AC
+# Distribuido bajo MIT. El texto completo va en LICENSE.
+
+"""carburantes-mcp — servidor MCP local para el CLI `carburantes`.
+
+No sabe nada de la API del ministerio: cada herramienta ejecuta
+`carburantes ... --json` y devuelve su salida. Los límites que impone la API
+—7 días por consulta, 20 resultados y una caché de 30 minutos— se comprueban
+aquí y se explican en el error, sin recortar la petición por detrás.
+
+Se habla con él por la entrada y la salida estándar (JSON-RPC 2.0, una línea
+por mensaje), que es lo que espera un cliente MCP con transporte stdio:
+
+    {"mcpServers": {"carburantes": {"command": "python3",
+                                    "args": ["/ruta/carburantes-mcp"]}}}
+
+Variables de entorno:
+
+    CARBURANTES_CLI        ruta al CLI (por defecto, el de al lado)
+    CARBURANTES_MCP_CACHE  directorio de la caché (por defecto ~/.cache/carburantes-mcp)
+    CARBURANTES_MCP_TTL    segundos de vida de la caché (30 minutos por defecto)
+    CARBURANTES_MCP_TIMEOUT segundos de espera del CLI (300 por defecto)
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+VERSION = "1.0.0"
+NOMBRE = "carburantes"
+
+PROTOCOLOS = ("2025-06-18", "2025-03-26", "2024-11-05")
+PROTOCOLO_POR_DEFECTO = "2024-11-05"
+
+LIMITE_MAX = 20
+DIAS_MAX = 7
+TTL_CACHE = 30 * 60
+TIMEOUT_CLI = 300.0
+
+
+class ErrorHerramienta(Exception):
+    """Un fallo que se le cuenta al cliente como resultado de la herramienta."""
+
+
+# --------------------------------------------------------------------------
+# CLI
+# --------------------------------------------------------------------------
+
+
+def ruta_cli():
+    return os.environ.get("CARBURANTES_CLI") or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "carburantes"
+    )
+
+
+def mensaje_de_error(proceso):
+    lineas = [linea.strip() for linea in (proceso.stderr or "").splitlines() if linea.strip()]
+    errores = [linea for linea in lineas if linea.startswith("error")] or lineas
+    return errores[-1] if errores else "el CLI terminó con el código {}".format(proceso.returncode)
+
+
+def ejecutar_cli(argumentos):
+    """Ejecuta `carburantes ARGUMENTOS --json` y devuelve el JSON ya leído."""
+    orden = [sys.executable, ruta_cli()] + list(argumentos) + ["--json"]
+    try:
+        proceso = subprocess.run(
+            orden,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
+            timeout=float(os.environ.get("CARBURANTES_MCP_TIMEOUT") or TIMEOUT_CLI),
+        )
+    except subprocess.TimeoutExpired:
+        raise ErrorHerramienta(
+            "el CLI tardó más de {} s; acota la consulta con provincia o municipio".format(
+                os.environ.get("CARBURANTES_MCP_TIMEOUT") or int(TIMEOUT_CLI)
+            )
+        )
+    except (OSError, ValueError) as exc:
+        raise ErrorHerramienta("no se pudo ejecutar el CLI {}: {}".format(ruta_cli(), exc))
+    salida = proceso.stdout or ""
+    # 1 es "consulta correcta sin resultados", y sigue trayendo JSON válido
+    if proceso.returncode not in (0, 1):
+        raise ErrorHerramienta("error del CLI: {}".format(mensaje_de_error(proceso)))
+    if not salida.strip():
+        raise ErrorHerramienta(mensaje_de_error(proceso) or "el CLI no devolvió datos")
+    try:
+        return json.loads(salida)
+    except ValueError:
+        raise ErrorHerramienta("el CLI no devolvió JSON: {}".format(salida.strip()[:200]))
+
+
+# --------------------------------------------------------------------------
+# caché
+# --------------------------------------------------------------------------
+
+
+def cache_dir():
+    return os.environ.get("CARBURANTES_MCP_CACHE") or os.path.join(
+        os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache"),
+        "carburantes-mcp",
+    )
+
+
+def ttl_cache():
+    return float(os.environ.get("CARBURANTES_MCP_TTL") or TTL_CACHE)
+
+
+def cache_leer(clave):
+    ruta = os.path.join(cache_dir(), clave + ".json")
+    try:
+        if time.time() - os.path.getmtime(ruta) > ttl_cache():
+            return None
+        with open(ruta, "r", encoding="utf-8") as fichero:
+            return json.load(fichero)
+    except (OSError, ValueError):
+        return None
+
+
+def cache_escribir(clave, datos):
+    directorio = cache_dir()
+    temporal = None
+    try:
+        os.makedirs(directorio, exist_ok=True)
+        descriptor, temporal = tempfile.mkstemp(dir=directorio, prefix=".tmp-", suffix=".json")
+        with os.fdopen(descriptor, "w", encoding="utf-8") as fichero:
+            json.dump(datos, fichero, ensure_ascii=False)
+        os.replace(temporal, os.path.join(directorio, clave + ".json"))
+        temporal = None
+    except OSError:
+        pass
+    finally:
+        if temporal and os.path.exists(temporal):
+            try:
+                os.remove(temporal)
+            except OSError:
+                pass
+
+
+def consultar(argumentos):
+    """Los mismos datos que devolvería el CLI, con 30 minutos de caché."""
+    clave = hashlib.sha256(" ".join(argumentos).encode("utf-8")).hexdigest()
+    datos = cache_leer(clave)
+    if datos is None:
+        datos = ejecutar_cli(argumentos)
+        cache_escribir(clave, datos)
+    return datos
+
+
+# --------------------------------------------------------------------------
+# límites de la API
+# --------------------------------------------------------------------------
+
+
+def entero_positivo(valor, nombre, por_defecto):
+    if valor is None:
+        return por_defecto
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        raise ErrorHerramienta(
+            "{} debe ser un número entero y ha llegado {!r}".format(nombre, valor)
+        )
+    if valor < 1:
+        raise ErrorHerramienta("{} debe ser 1 o más; ha llegado {}".format(nombre, valor))
+    return valor
+
+
+def validar_limite(argumentos, por_defecto=LIMITE_MAX):
+    limite = entero_positivo(argumentos.get("limite"), "limite", por_defecto)
+    if limite > LIMITE_MAX:
+        raise ErrorHerramienta(
+            "el límite de la API del Ministerio es de {} resultados por consulta y has "
+            "pedido {}. No se recorta la petición en silencio: vuelve a llamar con limite "
+            "{} o menos (o recorta con provincia o municipio).".format(
+                LIMITE_MAX, limite, LIMITE_MAX
+            )
+        )
+    return limite
+
+
+def validar_dias(argumentos):
+    dias = argumentos.get("dias")
+    if dias is None:
+        return 0
+    if isinstance(dias, bool) or not isinstance(dias, int):
+        raise ErrorHerramienta("dias debe ser un número entero y ha llegado {!r}".format(dias))
+    if dias < 0:
+        raise ErrorHerramienta("dias no puede ser negativo; ha llegado {}".format(dias))
+    if dias > DIAS_MAX:
+        raise ErrorHerramienta(
+            "el histórico se consulta como máximo de {} días por consulta y has pedido {}. "
+            "No se recorta el rango en silencio: pide {} días o menos.".format(
+                DIAS_MAX, dias, DIAS_MAX
+            )
+        )
+    return dias
+
+
+def texto(valor, nombre):
+    if valor is None:
+        return ""
+    if not isinstance(valor, str):
+        raise ErrorHerramienta("{} debe ser un texto y ha llegado {!r}".format(nombre, valor))
+    return valor.strip()
+
+
+def argumentos_de_precio(argumentos, limite_por_defecto):
+    provincia = texto(argumentos.get("provincia"), "provincia")
+    municipio = texto(argumentos.get("municipio"), "municipio")
+    producto = texto(argumentos.get("producto"), "producto") or "GOA"
+    limite = validar_limite(argumentos, limite_por_defecto)
+    orden = ["precio", "--producto", producto, "--limite", str(limite)]
+    if provincia:
+        orden += ["--provincia", provincia]
+    if municipio:
+        orden += ["--municipio", municipio]
+    return orden
+
+
+# --------------------------------------------------------------------------
+# herramientas
+# --------------------------------------------------------------------------
+
+
+def precio_actual(argumentos):
+    """Precios vigentes, del más barato al más caro."""
+    return consultar(argumentos_de_precio(argumentos, LIMITE_MAX))
+
+
+def mas_baratas(argumentos):
+    """Las gasolineras más baratas, con un límite más corto por defecto."""
+    return consultar(argumentos_de_precio(argumentos, 5))
+
+
+def detalle_gasolinera(argumentos):
+    """Ficha de una estación y, si se piden, sus últimos días de precio."""
+    ideess = argumentos.get("id")
+    if isinstance(ideess, int) and not isinstance(ideess, bool):
+        ideess = str(ideess)
+    ideess = texto(ideess, "id")
+    if not ideess:
+        raise ErrorHerramienta("falta id: el IDEESS de la gasolinera, por ejemplo 3118")
+    provincia = texto(argumentos.get("provincia"), "provincia")
+    producto = texto(argumentos.get("producto"), "producto") or "GOA"
+    dias = validar_dias(argumentos)
+
+    orden = ["gasolinera", ideess]
+    if provincia:
+        orden += ["--provincia", provincia]
+    estacion = consultar(orden)
+    if dias == 0:
+        return estacion
+
+    # una estación sola, con su provincia, para que serie descargue un fichero
+    # de provincia en vez del país entero
+    if not provincia and estacion.get("provincia"):
+        provincia = estacion["provincia"]
+    hasta = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+    desde = (dt.date.today() - dt.timedelta(days=dias)).isoformat()
+    serie = ["serie", "--id", ideess, "--producto", producto,
+             "--desde", desde, "--hasta", hasta]
+    if provincia:
+        serie += ["--provincia", provincia]
+    return {
+        "gasolinera": estacion,
+        "producto": producto,
+        "precio_por_dia": consultar(serie),
+    }
+
+
+HERRAMIENTAS = [
+    {
+        "name": "precio_actual",
+        "description": (
+            "Precios vigentes de un combustible en una provincia o municipio, de la "
+            "gasolinera más barata a la más cara. Hasta 20 estaciones por consulta. "
+            "Los datos son los del Ministerio (se actualizan cada media hora) y se "
+            "guardan en caché 30 minutos."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "provincia": {
+                    "type": "string",
+                    "description": "Provincia por nombre o código: 'Madrid', '28'. "
+                                   "Sin ella se consulta España entera (unos 12 MB).",
+                },
+                "municipio": {"type": "string", "description": "Municipio: 'Fuenlabrada'."},
+                "producto": {
+                    "type": "string",
+                    "default": "GOA",
+                    "description": "Abreviatura o parte del nombre: GOA (gasóleo A, por "
+                                   "defecto), G95E5, G98E5, GOA+, GLP, GNC…",
+                },
+                "limite": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": LIMITE_MAX,
+                    "default": LIMITE_MAX,
+                    "description": "Estaciones a devolver (máximo {}, el de la API).".format(LIMITE_MAX),
+                },
+            },
+            "additionalProperties": False,
+        },
+        "funcion": precio_actual,
+    },
+    {
+        "name": "gasolineras_mas_baratas",
+        "description": (
+            "Las gasolineras más baratas de una provincia o municipio para un "
+            "combustible, ya ordenadas por precio. Cinco por defecto y como mucho 20."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "provincia": {
+                    "type": "string",
+                    "description": "Provincia por nombre o código: 'Madrid', '28'.",
+                },
+                "municipio": {"type": "string", "description": "Municipio: 'Fuenlabrada'."},
+                "producto": {
+                    "type": "string",
+                    "default": "GOA",
+                    "description": "Abreviatura o parte del nombre: GOA, G95E5, G98E5…",
+                },
+                "limite": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": LIMITE_MAX,
+                    "default": 5,
+                    "description": "Cuántas devolver (máximo {}, el de la API).".format(LIMITE_MAX),
+                },
+            },
+            "additionalProperties": False,
+        },
+        "funcion": mas_baratas,
+    },
+    {
+        "name": "detalle_gasolinera",
+        "description": (
+            "Ficha de una gasolinera por su IDEESS: rótulo, dirección, horario, "
+            "coordenadas y el precio de todos los productos que vende. Con dias > 0 "
+            "añade su precio de cada uno de los últimos días (máximo 7)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "IDEESS de la estación, tal como sale en las otras "
+                                   "herramientas (por ejemplo '3118').",
+                },
+                "provincia": {
+                    "type": "string",
+                    "description": "Provincia de la estación: descarga solo ese fichero.",
+                },
+                "producto": {
+                    "type": "string",
+                    "default": "GOA",
+                    "description": "Combustible del histórico: GOA por defecto.",
+                },
+                "dias": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": DIAS_MAX,
+                    "default": 0,
+                    "description": "Días de histórico de esa estación (0 = solo la ficha; "
+                                   "máximo {}, el de la API).".format(DIAS_MAX),
+                },
+            },
+            "required": ["id"],
+            "additionalProperties": False,
+        },
+        "funcion": detalle_gasolinera,
+    },
+]
+
+POR_NOMBRE = {herramienta["name"]: herramienta for herramienta in HERRAMIENTAS}
+
+
+# --------------------------------------------------------------------------
+# protocolo MCP
+# --------------------------------------------------------------------------
+
+
+class MetodoDesconocido(Exception):
+    pass
+
+
+def contenido(datos):
+    return [{"type": "text", "text": json.dumps(datos, ensure_ascii=False, indent=2)}]
+
+
+def llamar_herramienta(params):
+    nombre = params.get("name")
+    herramienta = POR_NOMBRE.get(nombre)
+    if herramienta is None:
+        raise MetodoDesconocido("herramienta desconocida: {}".format(nombre))
+    argumentos = params.get("arguments") or {}
+    if not isinstance(argumentos, dict):
+        raise MetodoDesconocido("arguments debe ser un objeto")
+    try:
+        return {"content": contenido(herramienta["funcion"](argumentos)), "isError": False}
+    except ErrorHerramienta as exc:
+        return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+
+
+def atender(peticion):
+    metodo = peticion.get("method")
+    params = peticion.get("params") or {}
+    if metodo == "initialize":
+        pedido = params.get("protocolVersion")
+        return {
+            "protocolVersion": pedido if pedido in PROTOCOLOS else PROTOCOLO_POR_DEFECTO,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": NOMBRE, "version": VERSION},
+        }
+    if metodo == "ping":
+        return {}
+    if metodo == "tools/list":
+        return {
+            "tools": [
+                {"name": h["name"], "description": h["description"], "inputSchema": h["inputSchema"]}
+                for h in HERRAMIENTAS
+            ]
+        }
+    if metodo == "tools/call":
+        return llamar_herramienta(params)
+    raise MetodoDesconocido("método desconocido: {}".format(metodo))
+
+
+def procesar(peticion):
+    """Una petición (o una lista) de JSON-RPC 2.0 → respuesta, o None."""
+    if isinstance(peticion, list):
+        respuestas = [respuesta for respuesta in (procesar(p) for p in peticion) if respuesta]
+        return respuestas or None
+    if not isinstance(peticion, dict):
+        return {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": -32600, "message": "petición no válida"},
+        }
+    aviso = "id" not in peticion
+    identificador = peticion.get("id")
+    try:
+        resultado = atender(peticion)
+    except MetodoDesconocido as exc:
+        if aviso:
+            return None
+        return {
+            "jsonrpc": "2.0",
+            "id": identificador,
+            "error": {"code": -32601, "message": str(exc)},
+        }
+    except Exception as exc:  # un fallo inesperado no debe tumbar el servidor
+        if aviso:
+            return None
+        return {
+            "jsonrpc": "2.0",
+            "id": identificador,
+            "error": {"code": -32603, "message": "error interno: {}".format(exc)},
+        }
+    if aviso:
+        return None
+    return {"jsonrpc": "2.0", "id": identificador, "result": resultado}
+
+
+def servir(entrada=None, salida=None):
+    entrada = entrada or sys.stdin
+    salida = salida or sys.stdout
+    for linea in entrada:
+        linea = linea.strip()
+        if not linea:
+            continue
+        try:
+            peticion = json.loads(linea)
+        except ValueError:
+            salida.write(json.dumps({
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": "JSON no válido"},
+            }) + "\n")
+            salida.flush()
+            continue
+        respuesta = procesar(peticion)
+        if respuesta is not None:
+            salida.write(json.dumps(respuesta, ensure_ascii=False) + "\n")
+        salida.flush()
+
+
+def main():
+    for flujo in (sys.stdout, sys.stderr):
+        if hasattr(flujo, "reconfigure"):
+            try:
+                flujo.reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+    try:
+        servir()
+    except KeyboardInterrupt:
+        return 130
+    except BrokenPipeError:
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

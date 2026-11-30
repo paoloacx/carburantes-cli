@@ -445,6 +445,32 @@ class Comandos(Base):
         self.assertEqual(codigo, 2)
         self.assertIn("rango que acabe", errores)
 
+    def test_filtro_por_id(self):
+        _, salida, _ = self.ejecutar("precio", "--provincia", "Madrid", "--id", "13166", "--json")
+        self.assertEqual([f["id"] for f in json.loads(salida)], ["13166"])
+
+        _, salida, _ = self.ejecutar(
+            "dia", "2026-11-20", "--provincia", "Madrid", "--id", "4710", "--json"
+        )
+        self.assertEqual([f["id"] for f in json.loads(salida)], ["4710"])
+
+        _, salida, _ = self.ejecutar(
+            "precio", "--provincia", "Madrid", "--id", "no-existe", "--json"
+        )
+        self.assertEqual(json.loads(salida), [])
+
+    def test_serie_de_una_sola_estacion(self):
+        _, salida, _ = self.ejecutar(
+            "serie", "--provincia", "Madrid", "--id", "13166",
+            "--desde", "2026-11-26", "--hasta", "2026-11-27", "--json",
+        )
+        filas = json.loads(salida)
+        self.assertEqual(len(filas), 2)
+        for fila in filas:
+            self.assertEqual(fila["estaciones"], 1)
+            self.assertEqual(fila["minimo"], fila["media"])
+            self.assertEqual(fila["media"], fila["maximo"])
+
     def test_quiet(self):
         _, _, errores = self.ejecutar("precio", "--provincia", "Madrid", "--quiet")
         self.assertEqual(errores, "")
@@ -468,6 +494,65 @@ class Comandos(Base):
         self.assertEqual(codigo, 0)
         self.assertEqual(os.listdir(self.cache), [])
         self.assertIn("caché borrada", errores)
+
+
+class Gasolinera(Base):
+    def test_json_con_todos_los_precios(self):
+        codigo, salida, errores = self.ejecutar(
+            "gasolinera", "13166", "--provincia", "Madrid", "--json"
+        )
+        self.assertEqual(codigo, 0)
+        detalle = json.loads(salida)
+        self.assertEqual(detalle["fecha"], "2026-11-29")
+        self.assertEqual(detalle["id"], "13166")
+        self.assertEqual(detalle["rotulo"], "BALLENOIL")
+        self.assertEqual(detalle["cp"], "28941")
+        self.assertEqual(detalle["lat"], 40.2833)
+        self.assertEqual(
+            detalle["productos"],
+            [
+                {"abreviatura": "G95E5", "producto": "Gasolina 95 E5", "precio": 1.549},
+                {"abreviatura": "GOA", "producto": "Gasóleo A habitual", "precio": 1.439},
+            ],
+        )
+        self.assertIn("2 productos", errores)
+
+    def test_texto(self):
+        _, salida, _ = self.ejecutar("gasolinera", "13166", "--provincia", "Madrid")
+        lineas = salida.strip().splitlines()
+        self.assertEqual(lineas[0], "13166 · BALLENOIL")
+        self.assertIn("28941-Fuenlabrada (MADRID)", lineas[1])
+        self.assertIn("L-D: 24H", lineas[2])
+        self.assertTrue(lineas[3].startswith("producto"))
+        self.assertIn("1,549", lineas[4])
+
+    def test_csv(self):
+        _, salida, _ = self.ejecutar("gasolinera", "13166", "--provincia", "Madrid", "--csv")
+        lineas = salida.strip().splitlines()
+        self.assertEqual(lineas[0].split(",")[:2], ["fecha", "id"])
+        self.assertEqual(len(lineas), 3)
+        self.assertIn("1.439", lineas[2])
+
+    def test_sin_provincia_descarga_el_pais(self):
+        codigo, salida, _ = self.ejecutar("gasolinera", "4710", "--json")
+        self.assertEqual(codigo, 0)
+        self.assertEqual(json.loads(salida)["id"], "4710")
+        self.assertTrue(any(url.endswith("/EstacionesTerrestres/") for url in self.llamadas))
+
+    def test_estacion_desconocida(self):
+        codigo, salida, errores = self.ejecutar("gasolinera", "123456", "--provincia", "Madrid")
+        self.assertEqual(codigo, 1)
+        self.assertEqual(salida, "")
+        self.assertIn("ninguna estación con el IDEESS 123456", errores)
+
+    def test_estacion_sin_precios(self):
+        self.estaciones = [estacion("1111", "")]
+        self.estaciones[0]["Precio Gasolina 95 E5"] = ""
+        codigo, salida, _ = self.ejecutar("gasolinera", "1111", "--provincia", "Madrid", "--json")
+        self.assertEqual(codigo, 0)
+        self.assertEqual(json.loads(salida)["productos"], [])
+        _, texto, _ = self.ejecutar("gasolinera", "1111", "--provincia", "Madrid")
+        self.assertIn("sin precios publicados", texto)
 
 
 class Cache(Base):

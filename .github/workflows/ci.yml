@@ -27,7 +27,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Compila
-        run: python -m py_compile carburantes
+        run: |
+          python -m py_compile carburantes
+          python -m py_compile carburantes-mcp
 
       - name: Tests
         run: python -m unittest discover -s tests -v
@@ -38,3 +40,4 @@ jobs:
           python -m pip install --quiet ruff
           ruff check tests
           ruff check --stdin-filename carburantes.py - < carburantes
+          ruff check --stdin-filename carburantes_mcp.py - < carburantes-mcp

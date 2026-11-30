@@ -7,6 +7,7 @@
     carburantes precio [--provincia P] [--producto ABREV[,ABREV]] [--municipio M]
     carburantes dia FECHA [--provincia P] [--producto ABREV[,ABREV]]
     carburantes serie [--desde FECHA] [--hasta FECHA] [--provincia P]
+    carburantes gasolinera ID [--provincia P]
     carburantes provincias [FILTRO]
     carburantes municipios [FILTRO] [--provincia P]
     carburantes productos [FILTRO]
@@ -35,7 +36,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 API = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes"
 UA = "carburantes-cli/{} (+https://github.com/paoloacx/carburantes-cli)".format(VERSION)
@@ -146,6 +147,14 @@ def fecha_de(texto, nombre):
 
 def api_fecha(fecha):
     return fecha.strftime("%d-%m-%Y")
+
+
+def fecha_del_archivo(actualizado):
+    """'30/11/2026 10:15:28' → date. Si no se puede leer, hoy."""
+    try:
+        return dt.datetime.strptime((actualizado or "").split(" ")[0], "%d/%m/%Y").date()
+    except ValueError:
+        return dt.date.today()
 
 
 # --------------------------------------------------------------------------
@@ -532,7 +541,7 @@ def filtrar(filas, municipio=None):
 
 
 def aplicar_filtros(filas, args):
-    """Municipio, rótulo, código postal, localidad y horario 24 h."""
+    """Municipio, rótulo, código postal, localidad, horario 24 h e IDEESS."""
     filas = filtrar(filas, args.municipio)
     if args.rotulo:
         patron = sin_acentos(args.rotulo)
@@ -545,6 +554,9 @@ def aplicar_filtros(filas, args):
         filas = [f for f in filas if patron in sin_acentos(f["localidad"])]
     if args.solo_24h:
         filas = [f for f in filas if "24h" in sin_acentos(f["horario"])]
+    if args.ideess:
+        buscado = limpio(args.ideess)
+        filas = [f for f in filas if f["id"] == buscado]
     return filas
 
 
@@ -740,6 +752,8 @@ def filtros(p, precio=True):
         p.add_argument("--localidad", metavar="L", help="filtra por localidad")
         p.add_argument("--24h", dest="solo_24h", action="store_true",
                        help="solo estaciones abiertas 24 horas")
+        p.add_argument("--id", dest="ideess", metavar="ID",
+                       help="solo la estación con ese IDEESS")
 
 
 def cmd_listado(args, catalogo, campos, cabecera, derecha=()):
@@ -813,12 +827,7 @@ def cmd_precio(args):
     radio = args.radio
 
     actualizado, estaciones = leer(provincia[0] if provincia else "")
-    hoy = dt.date.today().isoformat()
-    if actualizado:
-        try:
-            hoy = dt.datetime.strptime(actualizado.split(" ")[0], "%d/%m/%Y").date().isoformat()
-        except ValueError:
-            pass
+    hoy = fecha_del_archivo(actualizado).isoformat()
     if comparando:
         filas = estaciones_con_productos(estaciones, abreviaturas)
         campos, cabecera, derecha = columnas_comparadas(abreviaturas, con_distancia=bool(lat_lon))
@@ -1041,6 +1050,112 @@ def cmd_serie(args):
     return 0
 
 
+def nombres_de_productos():
+    """{abreviatura: nombre largo}; vacío si el catálogo no está disponible."""
+    try:
+        return {
+            limpio(p.get("NombreProductoAbreviatura")): limpio(p.get("NombreProducto"))
+            for p in productos()
+        }
+    except ErrorCarburantes:
+        return {}
+
+
+def buscar_estacion(estaciones, ideess):
+    """La estación con ese IDEESS con todos sus precios, o None."""
+    buscado = limpio(ideess)
+    for e in estaciones:
+        if limpio(e.get("IDEESS")) != buscado:
+            continue
+        estacion = fila_base(e)
+        nombres = nombres_de_productos()
+        estacion["productos"] = [
+            {
+                "abreviatura": abreviatura,
+                "producto": nombres.get(abreviatura) or campo[len("Precio "):],
+                "precio": valor,
+            }
+            for abreviatura, campo in CAMPOS.items()
+            for valor in (numero(e.get(campo)),)
+            if valor is not None
+        ]
+        return estacion
+    return None
+
+
+COLUMNAS_GASOLINERA = [
+    "fecha", "id", "rotulo", "direccion", "municipio", "localidad", "provincia",
+    "cp", "horario", "lat", "lon", "abreviatura", "producto", "precio",
+]
+
+
+def salida_gasolinera(estacion, modo, ancho=0):
+    if modo == "json":
+        print(json.dumps(estacion, ensure_ascii=False, indent=2))
+        return
+    if modo == "csv":
+        escritor = csv.writer(sys.stdout, lineterminator="\n")
+        escritor.writerow(COLUMNAS_GASOLINERA)
+        for p in estacion["productos"]:
+            escritor.writerow(
+                [valor_csv(c, estacion.get(c)) for c in COLUMNAS_GASOLINERA[:-3]]
+                + [p["abreviatura"], p["producto"], "{:.3f}".format(p["precio"])]
+            )
+        return
+    print("{} · {}".format(estacion["id"], estacion["rotulo"]))
+    lugar = " ".join(
+        parte for parte in (
+            estacion["direccion"],
+            "-".join(p for p in (estacion["cp"], estacion["localidad"]) if p),
+            "({})".format(estacion["provincia"]) if estacion["provincia"] else "",
+        ) if parte
+    )
+    if lugar:
+        print(lugar)
+    situacion = []
+    if estacion["horario"]:
+        situacion.append(estacion["horario"])
+    if estacion["lat"] is not None and estacion["lon"] is not None:
+        situacion.append(
+            "{:.4f}, {:.4f}".format(estacion["lat"], estacion["lon"]).replace(".", ",")
+        )
+    if situacion:
+        print(" · ".join(situacion))
+    if not estacion["productos"]:
+        print("sin precios publicados")
+        return
+    print(
+        tabla(
+            ["producto", "precio"],
+            [[p["producto"], fmt_precio(p["precio"])] for p in estacion["productos"]],
+            derecha=(1,),
+            ancho=ancho,
+        )
+    )
+
+
+def cmd_gasolinera(args):
+    """Todo lo que publica el ministerio de una estación: datos y precios."""
+    provincia = resolver_provincia(args.provincia)
+    actualizado, estaciones = leer(provincia[0] if provincia else "")
+    estacion = buscar_estacion(estaciones, args.id)
+    if estacion is None:
+        log("no hay ninguna estación con el IDEESS {}".format(limpio(args.id)))
+        return 1
+    estacion = dict([("fecha", fecha_del_archivo(actualizado).isoformat())] + list(estacion.items()))
+    estacion["productos"] = limitar(estacion["productos"], args.limite)
+    log(
+        "{} · {} · {} productos · precios de {}".format(
+            estacion["id"],
+            estacion["rotulo"],
+            fmt_entero(len(estacion["productos"])),
+            actualizado or "este momento",
+        )
+    )
+    salida_gasolinera(estacion, modo_de(args), ancho_de(args))
+    return 0
+
+
 # --------------------------------------------------------------------------
 # argumentos
 # --------------------------------------------------------------------------
@@ -1141,6 +1256,13 @@ def main(argv=None):
     comun(p)
     p.set_defaults(func=cmd_serie)
 
+    p = sub.add_parser("gasolinera", help="detalle de una gasolinera", parents=[compartidas])
+    p.add_argument("id", metavar="ID", help="IDEESS de la estación")
+    p.add_argument("--provincia", metavar="P",
+                   help="provincia por nombre o código (descarga ese fichero en vez del país entero)")
+    comun(p)
+    p.set_defaults(func=cmd_gasolinera)
+
     p = sub.add_parser("provincias", help="provincias con su código", parents=[compartidas])
     p.add_argument("filtro", nargs="?", help="texto a buscar")
     comun(p)
@@ -1172,7 +1294,7 @@ def main(argv=None):
 
     if not getattr(args, "func", None):
         parser.error(
-            "elige un comando: precio, dia, serie, provincias, municipios o productos"
+            "elige un comando: precio, dia, serie, gasolinera, provincias, municipios o productos"
         )
 
     try:
