@@ -467,7 +467,7 @@ CREATE TABLE detalle_dia (
 
 ```sh
 # solo el agregado, que es lo que dibujan las gráficas
-python3 d1/cargar.py --desde 2023-01-01 --hasta 2026-11-29
+python3 d1/cargar.py --desde 2021-07-01 --hasta 2022-12-31
 ```
 
 Descarga el fichero de cada día (12 MB con todas las provincias), agrega y

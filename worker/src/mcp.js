@@ -343,7 +343,8 @@ export const HERRAMIENTAS = [
   {
     name: "historico",
     description:
-      "Historia diaria ya cargada (desde 2023): evolución de un combustible o comparativa " +
+      "Historia diaria ya cargada (desde julio de 2021): evolución de un combustible o " +
+      "comparativa " +
       "entre provincias. No consulta al Ministerio.",
     inputSchema: {
       type: "object",
