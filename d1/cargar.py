@@ -426,6 +426,10 @@ def main(argv=None):
         if not nube.consultar(bases["agregado"], "SELECT codigo FROM provincia")["results"]:
             cargar_provincias(nube, bases["agregado"])
         hechos_agregado = dias_cargados(nube, bases["agregado"])
+        # el cron del Worker añade días sin apuntarlos en `carga`: si ya están
+        # en la tabla, no hace falta volver a escribirlos
+        for fila in nube.consultar(bases["agregado"], "SELECT DISTINCT fecha FROM agregado_diario")["results"]:
+            hechos_agregado.add("agregado:" + fila["fecha"])
         for partes in bases.get("detalle", {}).values():
             for parte in partes:
                 esquema(nube, parte, "esquema-detalle.sql")

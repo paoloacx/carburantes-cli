@@ -369,6 +369,8 @@ Lo que hay dentro y lo que no, por el plan gratuito del Worker:
   en los 10 ms de CPU del plan gratis; el de una provincia sí (medido: 3,8 ms).
   Sin `provincia`, la herramienta devuelve un error que lo explica.
 - **20 resultados** como máximo por consulta; si se piden más, error claro.
+- Sin `provincia` no hay precios al día: la herramienta remite a la web, que sí
+  tiene todas las provincias, y a `historico`, que devuelve la serie nacional.
 - `historico` sale de D1 (2023 en adelante); los precios al día, del Ministerio.
 - `detalle_gasolinera` admite hasta 7 días de histórico de esa estación.
 
@@ -504,16 +506,16 @@ Para desplegar: `npx wrangler deploy --config worker/wrangler.toml`.
 
 ### Qué hay cargado
 
-A 30 de noviembre de 2026:
+Con datos hasta el 2026-12-01:
 
 | Base | Contenido | Filas | Tamaño real |
 |---|---|---|---|
-| `carburantes-agregado` | **1.427 días, del 2023-01-01 al 2026-11-29** | 221.185 | **20,4 MB** (4 % de 500 MB) |
+| `carburantes-agregado` | **1.978 días, del 2021-07-01 al 2026-12-01** | 306.503 | **25,2 MB** (5 % de 500 MB) |
 | `carburantes-detalle-2026` | 3 días de prueba (2026-11-27 a 2026-11-29); no crece | 34.081 | **2,6 MB** (1 % de 500 MB) |
 
-En la cuenta de Cloudflare hay **54,9 MB** de 5 GB (4 de 10 bases); estas dos
-suman 23 MB. Repetir la carga de un día ya cargado escribe 0 filas y no duplica
-nada: está comprobado.
+En la cuenta de Cloudflare hay **62,6 MB** de 5 GB (4 de 10 bases); estas dos
+bases suman 27,8 MB. Repetir la carga de un día ya cargado escribe 0 filas y no
+duplica nada: está comprobado.
 
 El detalle ocupa unos 81 bytes por fila: un año entero serían ~340 MB y por eso
 va una base por año, sin llegar nunca a los 500 MB.
@@ -524,10 +526,10 @@ El reparto es a propósito: **el detalle por estación no se guarda**, se pregun
 en vivo con el MCP. Guardarlo costaría 4,15 M filas por año —unos 42 días de
 cuota de escritura y ~340 MB— para algo que el ministerio ya sirve al momento.
 
-- **Agregado**: hoy llega al 2023-01-01. Extenderlo a 2007 es opcional: son
-  ~5.850 días, ~70 GB de descargas y unas 9 pasadas de 90.000 filas (una al día,
-  por el aviso de Cloudflare). El agregado completo de 19 años ocuparía ~110 MB,
-  así que es cuestión de tiempo, no de espacio.
+- **Agregado**: hoy llega al 2021-07-01 (5 años y medio). Extenderlo a 2007 es
+  opcional: son ~5.200 días, ~62 GB de descargas y unas 8 pasadas de 90.000
+  filas (una al día, por el aviso de Cloudflare). El agregado completo de 19
+  años ocuparía ~110 MB, así que es cuestión de tiempo, no de espacio.
 - **Detalle**: los 3 días que hay son una muestra de que el esquema funciona.
   Si algún día hiciera falta más, `--detalle N` guarda los N días más recientes
   del rango, en una base por año que nunca pasa de 500 MB.

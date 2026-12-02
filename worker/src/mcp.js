@@ -9,6 +9,15 @@ const PROTOCOLOS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const PROTOCOLO_POR_DEFECTO = "2024-11-05";
 
 const MINISTERIO = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
+// a donde se manda a quien pida toda España
+const WEB = "https://carburantes-precios.paolocorreyero.workers.dev";
+// una respuesta con información, no un fallo: se devuelve sin marcar error
+class Aviso {
+  constructor(mensaje) {
+    this.message = mensaje;
+  }
+}
+
 const LIMITE_MAX = 20;
 const DIAS_MAX = 7;
 
@@ -132,9 +141,11 @@ async function codigoProvincia(env, valor, obligatoria) {
   const texto = String(valor || "").trim();
   if (!texto) {
     if (obligatoria) {
-      throw new ErrorPeticion(
-        "falta provincia: en remoto se consulta una provincia cada vez, porque el plan " +
-        "gratuito del Worker no tiene CPU para el fichero de toda España"
+      throw new Aviso(
+        "para toda España usa la web, que ya tiene los datos de todas las provincias: " +
+        WEB + " — en remoto solo se puede consultar una provincia cada vez, porque el " +
+        "plan gratuito del Worker no tiene CPU para el fichero nacional (12 MB). " +
+        "Si buscas la serie histórica, pídela con la herramienta historico sin provincia."
       );
     }
     return "";
@@ -279,7 +290,8 @@ export const HERRAMIENTAS = [
     name: "precio_actual",
     description:
       "Precios vigentes de un combustible en una provincia (y municipio, si se indica), " +
-      "del más barato al más caro. Hasta 20 estaciones por consulta.",
+      "del más barato al más caro. Hasta 20 estaciones por consulta. Para toda España, " +
+      "la web: " + WEB + ".",
     inputSchema: {
       type: "object",
       properties: {
@@ -295,7 +307,8 @@ export const HERRAMIENTAS = [
   },
   {
     name: "gasolineras_mas_baratas",
-    description: "Las gasolineras más baratas de una provincia para un combustible, ya ordenadas. Cinco por defecto.",
+    description: "Las gasolineras más baratas de una provincia para un combustible, ya " +
+      "ordenadas. Cinco por defecto. Para toda España, la web: " + WEB + ".",
     inputSchema: {
       type: "object",
       properties: {
@@ -378,7 +391,8 @@ async function atender(peticion, env) {
       const datos = await herramienta.ejecutar(argumentos, env);
       return { content: [{ type: "text", text: JSON.stringify(datos, null, 2) }], isError: false };
     } catch (error) {
-      return { content: [{ type: "text", text: error.message }], isError: true };
+      const aviso = error instanceof Aviso;
+      return { content: [{ type: "text", text: error.message }], isError: !aviso };
     }
   }
   throw new MetodoDesconocido("método desconocido: " + metodo);
