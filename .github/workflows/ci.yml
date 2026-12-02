@@ -38,8 +38,9 @@ jobs:
       - name: Worker
         if: matrix.python-version == '3.13'
         run: |
-          node --input-type=module --check < worker/src/index.js
-          node --input-type=module --check < worker/src/pagina.js
+          for fichero in worker/src/*.js; do
+            node --input-type=module --check < "$fichero"
+          done
 
       - name: Estilo
         if: matrix.python-version == '3.13'

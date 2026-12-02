@@ -73,6 +73,7 @@ export const PAGINA = [
   '    del Ministerio para la Transición Ecológica y el Reto Demográfico. Cada punto es la media, el mínimo y el máximo de las gasolineras de ese día;',
   '    en España entera la media pesa por número de estaciones.',
   '    <br>Datos guardados en Cloudflare D1 (plan gratuito) y cargados con <code>carburantes</code>.',
+  '    También está como servidor MCP: <code>/mcp</code>.',
   '  </p>',
   '</main>',
   '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>',

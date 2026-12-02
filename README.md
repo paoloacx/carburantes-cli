@@ -328,13 +328,55 @@ carburantes precio --provincia Madrid --cerca 40.4168,-3.7038 --radio 5 --24h \
   --orden distancia --limite 1 --json
 ```
 
-## MCP local
+## MCP
 
-`carburantes-mcp` es un servidor [MCP](https://modelcontextprotocol.io) que
-expone el CLI a un cliente (Claude Desktop, Vibe, Cursor…). No tiene lógica
-propia: ejecuta `carburantes ... --json` y devuelve su salida. No hay nada que
-instalar, usa la misma biblioteca estándar que el CLI y vive en el mismo
-repositorio.
+[MCP](https://modelcontextprotocol.io) es el enchufe estándar con el que una IA
+consulta datos de un servicio. Aquí hay dos, con las mismas cuatro
+herramientas:
+
+- **remoto**, en Cloudflare: una URL, sin instalar nada, para cualquiera;
+- **local**, en tu ordenador: cubre toda España y los 23 productos.
+
+| Herramienta | Qué devuelve |
+|---|---|
+| `precio_actual` | precios vigentes de un combustible, de barato a caro (20 como máximo) |
+| `gasolineras_mas_baratas` | las más baratas, ya ordenadas (5 por defecto) |
+| `detalle_gasolinera` | la ficha de una estación por su IDEESS y sus últimos días de precio |
+| `historico` | la serie diaria de D1: evolución por combustible o comparativa entre provincias |
+
+### MCP remoto: una URL
+
+```
+https://carburantes-precios.paolocorreyero.workers.dev/mcp
+```
+
+Se añade esa dirección como servidor MCP (transporte «streamable HTTP», sin
+claves ni registro) y ya está:
+
+```json
+{
+  "mcpServers": {
+    "carburantes": {
+      "url": "https://carburantes-precios.paolocorreyero.workers.dev/mcp"
+    }
+  }
+}
+```
+
+Lo que hay dentro y lo que no, por el plan gratuito del Worker:
+
+- **Una provincia por consulta**: el fichero de toda España son 12 MB y no cabe
+  en los 10 ms de CPU del plan gratis; el de una provincia sí (medido: 3,8 ms).
+  Sin `provincia`, la herramienta devuelve un error que lo explica.
+- **20 resultados** como máximo por consulta; si se piden más, error claro.
+- `historico` sale de D1 (2023 en adelante); los precios al día, del Ministerio.
+- `detalle_gasolinera` admite hasta 7 días de histórico de esa estación.
+
+### MCP local: opcional
+
+`carburantes-mcp` es un programa del repositorio que corre en tu máquina, sin
+dependencias: ejecuta `carburantes ... --json` y devuelve su salida. Sirve para
+lo que el remoto no puede: **toda España** y **cualquiera de los 23 productos**.
 
 ```sh
 git clone https://github.com/paoloacx/carburantes-cli.git
@@ -365,23 +407,11 @@ command = "python3"
 args = ["/ruta/a/carburantes-cli/carburantes-mcp"]
 ```
 
-| Herramienta | Qué devuelve |
-|---|---|
-| `precio_actual` | precios vigentes de un combustible en una provincia o municipio, de barato a caro |
-| `gasolineras_mas_baratas` | las más baratas, ya ordenadas: 5 por defecto, 20 como máximo |
-| `detalle_gasolinera` | la ficha de una estación por su IDEESS y, si se piden, sus últimos 7 días de precio |
-| `historico` | la serie diaria ya cargada en D1 (evolución por combustible o comparativa entre provincias) |
-
-Así queda el reparto: **el detalle por gasolinera se pide en vivo** (siempre al
-día, sin gastar cuota) y **la historia diaria agregada vive en D1** para las
-gráficas. `historico` lee esa misma base a través del Worker, sin tocar al
-ministerio; con `CARBURANTES_HISTORICO` se apunta a otro Worker.
-
-Los límites de la API se comprueban en el servidor: **7 días** por consulta,
-**20 resultados** y **30 minutos de caché**. Si se pide más, la herramienta
-devuelve un error que explica el límite y no recorta la petición en silencio.
-La caché va a `$CARBURANTES_MCP_CACHE` o `~/.cache/carburantes-mcp`, y
-`CARBURANTES_MCP_TTL` cambia su vida en segundos.
+Los límites del ministerio se comprueban aquí también: **7 días** por consulta,
+**20 resultados** y **30 minutos de caché**. La caché va a
+`$CARBURANTES_MCP_CACHE` o `~/.cache/carburantes-mcp`, y `CARBURANTES_MCP_TTL`
+cambia su vida en segundos. Con `CARBURANTES_HISTORICO` se apunta `historico` a
+otro Worker.
 
 ## Historia en Cloudflare D1
 
