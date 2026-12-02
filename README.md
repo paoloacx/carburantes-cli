@@ -363,15 +363,15 @@ claves ni registro) y ya está:
 }
 ```
 
-Lo que hay dentro y lo que no, por el plan gratuito del Worker:
+Lo que hay dentro y lo que no:
 
-- **Una provincia por consulta**: el fichero de toda España son 12 MB y no cabe
-  en los 10 ms de CPU del plan gratis; el de una provincia sí (medido: 3,8 ms).
-  Sin `provincia`, la herramienta devuelve un error que lo explica.
+- **Una provincia por consulta**: el fichero de toda España son 12 MB y no da
+  tiempo a leerlo en una sola invocación; el de una provincia sí.
 - **20 resultados** como máximo por consulta; si se piden más, error claro.
 - Sin `provincia` no hay precios al día: la herramienta remite a la web, que sí
   tiene todas las provincias, y a `historico`, que devuelve la serie nacional.
-- `historico` sale de D1 (2023 en adelante); los precios al día, del Ministerio.
+- `historico` sale de la base de datos (desde julio de 2021); los precios al
+  día, del Ministerio.
 - `detalle_gasolinera` admite hasta 7 días de histórico de esa estación.
 
 ### MCP local: opcional
@@ -415,16 +415,16 @@ Los límites del ministerio se comprueban aquí también: **7 días** por consul
 cambia su vida en segundos. Con `CARBURANTES_HISTORICO` se apunta `historico` a
 otro Worker.
 
-## Historia en Cloudflare D1
+## Web e historia diaria
 
-Las gráficas de todo lo cargado están en:
+Las gráficas están en:
 
 **https://carburantes-precios.paolocorreyero.workers.dev**
 
 Una línea por combustible, selector de provincia (o España entera) y rango de
-fechas, más una comparativa entre provincias del periodo elegido. Todo con el
-plan gratuito de Cloudflare: un Worker, dos bases D1 y un cron. Sin R2, sin
-colas y sin tarjeta.
+fechas, más una comparativa entre provincias del periodo elegido. Hay datos del
+1 de julio de 2021 en adelante. Los sirve un Worker con una base D1 y un cron
+que añade cada día.
 
 ### Endpoints de solo lectura
 
@@ -450,10 +450,11 @@ CREATE TABLE agregado_diario (
 
 La clave primaria **es** el índice por (provincia, combustible, fecha) que
 piden las gráficas. `WITHOUT ROWID` evita guardar cada fila dos veces (tabla e
-índice): en el plan gratuito las escrituras son el recurso escaso, y así cuestan
-la mitad (1 escritura por fila en vez de 1,5, medido).
+índice), así un día nuevo cuesta una escritura por fila en vez de 1,5.
 
-Detalle por gasolinera, una base por año (`carburantes-detalle-2026`, …):
+Detalle por gasolinera, una base por año (`carburantes-detalle-2026`, …). Por
+defecto no se carga: ese detalle se pregunta en vivo con el MCP, que para eso
+está, y así la web solo guarda lo que dibujan las gráficas.
 
 ```sql
 CREATE TABLE detalle_dia (
@@ -473,18 +474,20 @@ python3 d1/cargar.py --desde 2021-07-01 --hasta 2022-12-31
 Descarga el fichero de cada día (12 MB con todas las provincias), agrega y
 escribe por lotes. Cada día terminado se apunta en la tabla `carga`, y los
 `INSERT … ON CONFLICT DO UPDATE` no duplican filas: se puede repetir sin miedo.
-Va de lo más reciente hacia atrás y se para antes de agotar las 100.000 filas
-diarias del plan gratuito (`--max-filas`), así que la historia se completa en
-varias pasadas. La autenticación sale de `CLOUDFLARE_API_TOKEN` o del token de
-`wrangler login`.
+Va de lo más reciente hacia atrás y se puede cortar con `--max-filas`, así que
+la historia se completa en varias pasadas. La autenticación sale de
+`CLOUDFLARE_API_TOKEN` o del token de `wrangler login`.
+
+Si es la primera vez en tu cuenta, el cargador busca una base llamada
+`carburantes-agregado` y, si no la hay, la crea con su tabla. Los identificadores
+quedan en `d1/bases.json`, que no se versiona: cada cuenta usa los suyos.
 
 ### Actualización diaria
 
 El cron `*/15 * * * *` del Worker agrega **una provincia por invocación**: con 96
 huecos al día, a cada una de las 52 provincias le toca casi dos veces. Descarga
-su fichero del día cerrado y hace upsert de tres filas. Cabe de sobra en los
-10 ms de CPU del plan gratuito (medido: 3,8 ms parsear y agregar un fichero
-provincial). Se puede disparar a mano:
+su fichero del día cerrado y hace upsert de tres filas: es trabajo de unos
+milisegundos. Se puede disparar a mano:
 
 ```sh
 npx wrangler dev --remote --test-scheduled --config worker/wrangler.toml
@@ -492,53 +495,6 @@ curl "http://localhost:8787/__scheduled?cron=*"
 ```
 
 Para desplegar: `npx wrangler deploy --config worker/wrangler.toml`.
-
-### Límites del plan gratuito
-
-| Límite | Valor | Cómo se respeta |
-|---|---|---|
-| Filas escritas | 100.000/día en la cuenta | carga por pasadas, con tope en `--max-filas` |
-| Tamaño por base | 500 MB | el detalle cambia de base al 95 % |
-| Bases | 10 (2 ya ocupadas por otros proyectos) | 1 de agregado + hasta 7 de detalle |
-| Total de la cuenta | 5 GB; aquí no se pasa de 4 GB | el cargador para al llegar |
-| CPU del Worker | 10 ms por invocación | una provincia por invocación |
-| Cron triggers | 5 por cuenta | se usa uno |
-
-### Qué hay cargado
-
-Con datos hasta el 2026-12-01:
-
-| Base | Contenido | Filas | Tamaño real |
-|---|---|---|---|
-| `carburantes-agregado` | **1.978 días, del 2021-07-01 al 2026-12-01** | 306.503 | **25,2 MB** (5 % de 500 MB) |
-| `carburantes-detalle-2026` | 3 días de prueba (2026-11-27 a 2026-11-29); no crece | 34.081 | **2,6 MB** (1 % de 500 MB) |
-
-En la cuenta de Cloudflare hay **62,6 MB** de 5 GB (4 de 10 bases); estas dos
-bases suman 27,8 MB. Repetir la carga de un día ya cargado escribe 0 filas y no
-duplica nada: está comprobado.
-
-El detalle ocupa unos 81 bytes por fila: un año entero serían ~340 MB y por eso
-va una base por año, sin llegar nunca a los 500 MB.
-
-### Lo que falta, y por qué
-
-El reparto es a propósito: **el detalle por estación no se guarda**, se pregunta
-en vivo con el MCP. Guardarlo costaría 4,15 M filas por año —unos 42 días de
-cuota de escritura y ~340 MB— para algo que el ministerio ya sirve al momento.
-
-- **Agregado**: hoy llega al 2021-07-01 (5 años y medio). Extenderlo a 2007 es
-  opcional: son ~5.200 días, ~62 GB de descargas y unas 8 pasadas de 90.000
-  filas (una al día, por el aviso de Cloudflare). El agregado completo de 19
-  años ocuparía ~110 MB, así que es cuestión de tiempo, no de espacio.
-- **Detalle**: los 3 días que hay son una muestra de que el esquema funciona.
-  Si algún día hiciera falta más, `--detalle N` guarda los N días más recientes
-  del rango, en una base por año que nunca pasa de 500 MB.
-- **Detalle antiguo**: no se carga, tal como pedías.
-
-Nota medida: el tope de 100.000 filas escritas al día del plan gratuito no llegó
-a cortar en la primera carga (se escribieron ~255.000 entre agregado y detalle),
-pero Cloudflare avisó del consumo: a partir de ahí se respeta con `--max-filas`
-en pasadas de ~90.000 filas.
 
 ## Tests
 

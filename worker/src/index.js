@@ -1,6 +1,5 @@
 // Worker de solo lectura para las gráficas de carburantes y servidor MCP
-// remoto, más el cron diario que agrega el día cerrado. Todo con D1 del plan
-// gratuito de Cloudflare.
+// remoto, más el cron que agrega el día cerrado en D1.
 
 import { PAGINA } from "./pagina.js";
 import { COMBUSTIBLES, ErrorPeticion, comparativa, estado, evolucion } from "./datos.js";

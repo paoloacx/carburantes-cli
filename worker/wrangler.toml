@@ -2,8 +2,7 @@ name = "carburantes-precios"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
-# Todo dentro del plan gratuito: D1, un Worker y un cron. Sin R2, sin colas y
-# sin nada que pida tarjeta.
+# Un Worker, una base D1 y un cron: nada más que desplegar.
 
 [[d1_databases]]
 binding = "DB"

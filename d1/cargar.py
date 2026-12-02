@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Carga la historia de precios de carburante en Cloudflare D1 (plan gratuito).
+"""Carga la historia de precios de carburante en Cloudflare D1.
 
     python3 d1/cargar.py --desde 2025-12-01 --hasta 2026-11-29 --detalle 2
 
@@ -9,19 +9,16 @@ y combustible, y lo inserta en `carburantes-agregado`. De los días más
 recientes guarda además el detalle por gasolinera en una base por año
 (`carburantes-detalle-AAAA`).
 
-El plan gratuito de D1 limita a 100.000 las filas escritas al día en toda la
-cuenta, así que la carga va de lo más reciente hacia atrás, se para antes de
-llegar al tope (`--max-filas`) y apunta cada día terminado en la tabla `carga`:
-volver a ejecutarlo continúa donde lo dejó, sin duplicar filas (ON CONFLICT).
+La carga va de lo más reciente hacia atrás, se puede cortar con `--max-filas`
+y apunta cada día terminado en la tabla `carga`: volver a ejecutarlo continúa
+donde lo dejó, sin duplicar filas (ON CONFLICT).
 
 Por defecto solo carga el agregado (`--detalle 0`): el detalle por gasolinera
-—11.360 filas al día, unos 42 días de cuota por cada año— se consulta en vivo
-con el MCP, que para eso está. Con `--detalle N` se guardan los N días más
-recientes del rango pedido.
+son 11.360 filas al día, así que se consulta en vivo con el MCP, que para eso
+está. Con `--detalle N` se guardan los N días más recientes del rango pedido.
 
-Tamaños del plan gratuito que se respetan aquí: 500 MB por base, 10 bases y
-5 GB en la cuenta. El cargador no pasa de 4 GB en total, reparte el detalle en
-bases de 500 MB y mide el tamaño real al terminar.
+El cargador reparte el detalle en bases de 500 MB, no pasa de 4 GB en total y
+mide el tamaño real al terminar.
 
 La autenticación sale de `CLOUDFLARE_API_TOKEN` o, si no está, del token OAuth
 que guarda `wrangler login`. La cuenta, de `CLOUDFLARE_ACCOUNT_ID` o de
@@ -394,7 +391,7 @@ def main(argv=None):
                         help="días recientes con detalle por gasolinera (0 por defecto: el "
                              "detalle se consulta en vivo con el MCP)")
     parser.add_argument("--max-filas", type=int, default=85000, metavar="N",
-                        help="tope de filas escritas en esta pasada (100.000 es el del plan gratuito)")
+                        help="tope de filas escritas en esta pasada (85.000 por defecto)")
     parser.add_argument("--trabajos", type=int, default=4, metavar="N", help="descargas en paralelo")
     parser.add_argument("--cuenta", metavar="ID", help="cuenta de Cloudflare")
     parser.add_argument("--token", metavar="T", help="API token (mejor CLOUDFLARE_API_TOKEN)")
@@ -593,7 +590,7 @@ def tamanos(nube, bases):
         total += tamano
         print("  {:<18} {:>9.1f} KB  ({:.0f} % de 500 MB)".format(
             nombre, tamano / 1024, 100.0 * tamano / TOPE_BASE))
-    print("  {:<18} {:>9.1f} MB de 4 GB".format("total", total / 1024 ** 2))
+    print("  {:<18} {:>9.1f} MB en total".format("total", total / 1024 ** 2))
 
 
 if __name__ == "__main__":

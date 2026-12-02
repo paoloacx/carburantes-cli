@@ -1,10 +1,8 @@
 -- Historia diaria agregada: una fila por provincia, combustible y día.
--- Todo va en una sola base: ~156 filas al día para 19 años caben de sobra
--- en el límite de 500 MB por base del plan gratuito.
+-- Todo va en una sola base: ~156 filas al día, 19 años son unos 50 MB.
 -- La clave primaria ES el índice que piden las gráficas
 -- (provincia, combustible, fecha). La tabla va WITHOUT ROWID para no repetir
--- la fila en un índice aparte: cuesta la mitad de escrituras, que es el
--- recurso escaso del plan gratuito.
+-- la fila en un índice aparte: cuesta la mitad de escrituras.
 CREATE TABLE IF NOT EXISTS agregado_diario (
   fecha TEXT NOT NULL,
   provincia TEXT NOT NULL,

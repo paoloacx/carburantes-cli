@@ -144,7 +144,7 @@ async function codigoProvincia(env, valor, obligatoria) {
       throw new Aviso(
         "para toda España usa la web, que ya tiene los datos de todas las provincias: " +
         WEB + " — en remoto solo se puede consultar una provincia cada vez, porque el " +
-        "plan gratuito del Worker no tiene CPU para el fichero nacional (12 MB). " +
+        "una invocación no da tiempo a leer el fichero nacional (12 MB). " +
         "Si buscas la serie histórica, pídela con la herramienta historico sin provincia."
       );
     }

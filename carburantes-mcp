@@ -508,10 +508,10 @@ HERRAMIENTAS = [
     {
         "name": "historico",
         "description": (
-            "Historia diaria de precios ya guardada en Cloudflare (desde 2023): "
+            "Historia diaria de precios ya guardada en Cloudflare (desde julio de 2021): "
             "evolución de un combustible, con provincia opcional, o comparativa "
             "entre provincias. Es la misma base que dibuja la página, así que no "
-            "consume consultas al ministerio ni gasta la cuota de escritura."
+            "consume consultas al ministerio ni escribe nada."
         ),
         "inputSchema": {
             "type": "object",

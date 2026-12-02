@@ -1,6 +1,6 @@
 -- Detalle por gasolinera y día: una fila por estación, con los tres
 -- combustibles de las gráficas. Las bases de detalle van por año
--- (`carburantes-detalle-2026`, …) y nunca pasan de 500 MB.
+-- (`carburantes-detalle-2026`, …), de modo que ninguna se acerca a 500 MB.
 -- Igual que el agregado: la clave primaria (fecha, id_estacion) es el índice.
 CREATE TABLE IF NOT EXISTS detalle_dia (
   fecha TEXT NOT NULL,
