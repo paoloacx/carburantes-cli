@@ -23,11 +23,23 @@ function comprobarFecha(texto, nombre) {
   return texto;
 }
 
-export async function limites(env) {
+// Lo que abarca la historia, sin recorrer la tabla grande: la fila de meta la
+// mantienen al día la carga y el cron. Solo si falta (base recién creada) se
+// mira la tabla entera una vez.
+export async function resumen(env) {
   const fila = await env.DB.prepare(
-    "SELECT MIN(fecha) AS desde, MAX(fecha) AS hasta FROM agregado_diario"
+    "SELECT desde, hasta, filas FROM meta WHERE clave = 'agregado'"
   ).first();
-  if (!fila || !fila.hasta) throw new ErrorPeticion("la base todavía no tiene datos", 503);
+  if (fila && fila.hasta) return fila;
+  const barrido = await env.DB.prepare(
+    "SELECT MIN(fecha) AS desde, MAX(fecha) AS hasta, COUNT(*) AS filas FROM agregado_diario"
+  ).first();
+  return barrido && barrido.hasta ? barrido : null;
+}
+
+export async function limites(env) {
+  const fila = await resumen(env);
+  if (!fila) throw new ErrorPeticion("la base todavía no tiene datos", 503);
   return fila;
 }
 
@@ -92,9 +104,6 @@ export async function comparativa(params, env) {
 }
 
 export async function estado(env) {
-  const filas = await env.DB.prepare(
-    "SELECT combustible, MIN(fecha) AS primero, MAX(fecha) AS ultimo, " +
-      "COUNT(*) AS filas, COUNT(DISTINCT fecha) AS dias FROM agregado_diario GROUP BY combustible"
-  ).all();
-  return { combustibles: filas.results };
+  const fila = await limites(env);
+  return { desde: fila.desde, hasta: fila.hasta, filas: fila.filas, combustibles: COMBUSTIBLES };
 }

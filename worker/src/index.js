@@ -2,7 +2,7 @@
 // remoto, más el cron que agrega el día cerrado en D1.
 
 import { PAGINA } from "./pagina.js";
-import { COMBUSTIBLES, ErrorPeticion, comparativa, estado, evolucion } from "./datos.js";
+import { COMBUSTIBLES, ErrorPeticion, comparativa, estado, evolucion, resumen } from "./datos.js";
 import { manejarMcp } from "./mcp.js";
 
 const MINISTERIO = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
@@ -87,12 +87,47 @@ async function actualizarDia(env) {
       )
     );
   }
-  if (sentencias.length) await env.DB.batch(sentencias);
+  if (!sentencias.length) return { provincia, fecha, filas: 0 };
+  await env.DB.batch(sentencias);
+
+  // El resumen de meta es lo que evita que las gráficas recorran la tabla
+  // entera. Solo suma filas la primera vez que se escribe esta provincia en
+  // este día: el cron reintenta y no debe contar dos veces.
+  const marca = await env.DB.prepare(
+    "INSERT OR IGNORE INTO dia_provincia (fecha, provincia) VALUES (?, ?)"
+  ).bind(fecha, provincia).run();
+  if (marca.meta.changes > 0) {
+    await env.DB.prepare(
+      "UPDATE meta SET desde = MIN(COALESCE(desde, ?1), ?1), " +
+        "hasta = MAX(COALESCE(hasta, ?1), ?1), filas = filas + ?2, actualizado = ?3 " +
+        "WHERE clave = 'agregado'"
+    ).bind(fecha, sentencias.length, new Date().toISOString()).run();
+  }
   return { provincia, fecha, filas: sentencias.length };
 }
 
+async function api(url, env) {
+  if (url.pathname === "/api/rango") {
+    const fila = await resumen(env);
+    const provincias = await env.DB.prepare(
+      "SELECT codigo, nombre FROM provincia ORDER BY nombre"
+    ).all();
+    return respuesta({
+      desde: fila ? fila.desde : null,
+      hasta: fila ? fila.hasta : null,
+      filas: fila ? fila.filas : 0,
+      provincias: provincias.results,
+      combustibles: COMBUSTIBLES,
+    });
+  }
+  if (url.pathname === "/api/evolucion") return respuesta(await evolucion(url.searchParams, env));
+  if (url.pathname === "/api/comparativa") return respuesta(await comparativa(url.searchParams, env));
+  if (url.pathname === "/api/estado") return respuesta(await estado(env));
+  return respuesta({ error: "no existe " + url.pathname }, 404);
+}
+
 export default {
-  async fetch(peticion, env) {
+  async fetch(peticion, env, ctx) {
     const url = new URL(peticion.url);
     try {
       if (url.pathname === "/mcp") return await manejarMcp(peticion, env);
@@ -101,24 +136,17 @@ export default {
           headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
         });
       }
-      if (url.pathname === "/api/rango") {
-        const fila = await env.DB.prepare(
-          "SELECT MIN(fecha) AS desde, MAX(fecha) AS hasta, COUNT(*) AS filas FROM agregado_diario"
-        ).first();
-        const provincias = await env.DB.prepare(
-          "SELECT codigo, nombre FROM provincia ORDER BY nombre"
-        ).all();
-        return respuesta({
-          desde: fila ? fila.desde : null,
-          hasta: fila ? fila.hasta : null,
-          filas: fila ? fila.filas : 0,
-          provincias: provincias.results,
-          combustibles: COMBUSTIBLES,
-        });
+      if (url.pathname.startsWith("/api/")) {
+        // La misma consulta repetida (cambiar de provincia, recargar la página)
+        // sale de la caché del Worker y no gasta lecturas de la base.
+        const cache = caches.default;
+        const clave = new Request(url.toString());
+        const guardada = await cache.match(clave);
+        if (guardada) return guardada;
+        const salida = await api(url, env);
+        if (salida.status === 200) ctx.waitUntil(cache.put(clave, salida.clone()));
+        return salida;
       }
-      if (url.pathname === "/api/evolucion") return respuesta(await evolucion(url.searchParams, env));
-      if (url.pathname === "/api/comparativa") return respuesta(await comparativa(url.searchParams, env));
-      if (url.pathname === "/api/estado") return respuesta(await estado(env));
       return respuesta({ error: "no existe " + url.pathname }, 404);
     } catch (error) {
       const codigo = error instanceof ErrorPeticion ? error.estado : 500;

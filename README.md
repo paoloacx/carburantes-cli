@@ -433,7 +433,11 @@ que añade cada día.
 | `GET /api/rango` | primera y última fecha cargadas, filas, provincias y combustibles |
 | `GET /api/evolucion?combustible=GOA&provincia=28&desde=2026-01-01&hasta=2026-11-29` | media, mínimo, máximo y estaciones de cada día; sin `provincia`, España entera ponderada por estaciones |
 | `GET /api/comparativa?combustible=GOA&desde=…&hasta=…` | media del periodo por provincia, de la más barata a la más cara |
-| `GET /api/estado` | días y filas cargadas por combustible |
+| `GET /api/estado` | rango disponible, número de filas y combustibles |
+
+Las respuestas de `/api/*` se guardan en la caché del Worker: repetir la misma
+consulta (recargar la página, cambiar de provincia y volver) no vuelve a tocar
+la base.
 
 ### Tablas
 
@@ -451,6 +455,26 @@ CREATE TABLE agregado_diario (
 La clave primaria **es** el índice por (provincia, combustible, fecha) que
 piden las gráficas. `WITHOUT ROWID` evita guardar cada fila dos veces (tabla e
 índice), así un día nuevo cuesta una escritura por fila en vez de 1,5.
+
+Dos tablas pequeñas la acompañan:
+
+```sql
+CREATE TABLE meta (
+  clave TEXT PRIMARY KEY, desde TEXT, hasta TEXT,
+  filas INTEGER NOT NULL DEFAULT 0, actualizado TEXT NOT NULL
+);
+
+CREATE TABLE dia_provincia (
+  fecha TEXT NOT NULL, provincia TEXT NOT NULL,
+  PRIMARY KEY (fecha, provincia)
+) WITHOUT ROWID;
+```
+
+`meta` guarda el rango y el total de filas, que es lo que devuelve `/api/rango`:
+pedir el mínimo y el máximo de la tabla grande recorre sus 300.000 filas, y
+saberlo por adelantado sale casi gratis. `dia_provincia` apunta qué provincias
+ya están escritas para cada día, para que el cron, que reintenta, no sume dos
+veces lo que ya contó.
 
 Detalle por gasolinera, una base por año (`carburantes-detalle-2026`, …). Por
 defecto no se carga: ese detalle se pregunta en vivo con el MCP, que para eso

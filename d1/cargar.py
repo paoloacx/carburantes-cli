@@ -375,6 +375,26 @@ def apuntar(nube, base, clave, filas, nota=""):
     )
 
 
+def resumir(nube, base):
+    """Deja en meta el rango y el total de la tabla grande.
+
+    Las gráficas leen esta fila en vez de recorrer agregado_diario entera: un
+    simple MIN/MAX sobre 300.000 filas gasta más lecturas que toda la cuota de
+    un día. Sale de la tabla carga, que tiene una fila por día.
+    """
+    nube.consultar(base, """
+        INSERT INTO meta (clave, desde, hasta, filas, actualizado)
+        SELECT 'agregado', MIN(SUBSTR(clave, 10)), MAX(SUBSTR(clave, 10)),
+               COALESCE(SUM(filas), 0), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+        FROM carga WHERE clave LIKE 'agregado:%'
+        ON CONFLICT (clave) DO UPDATE SET
+          desde = MIN(COALESCE(meta.desde, excluded.desde), excluded.desde),
+          hasta = MAX(COALESCE(meta.hasta, excluded.hasta), excluded.hasta),
+          filas = MAX(meta.filas, excluded.filas),
+          actualizado = excluded.actualizado
+    """)
+
+
 def total_usado(nube, bases):
     total = 0
     for base in [bases.get("agregado")] + [p for partes in bases.get("detalle", {}).values() for p in partes]:
@@ -543,6 +563,7 @@ def main(argv=None):
         resumen["agregado"], resumen["detalle"], resumen["vacios"],
         "{:,}".format(escritas).replace(",", "."), time.time() - inicio))
     if not args.simular:
+        resumir(nube, bases["agregado"])
         tamanos(nube, bases)
     return 0
 

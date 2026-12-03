@@ -34,10 +34,34 @@ class NubeFalsa:
 
     def __init__(self):
         self.sentencias = []
+        self.consultas = []
 
     def _enviar(self, base, cabecera, valores, cola):
         self.sentencias.append((base, cabecera + ",".join(valores) + cola))
         return len(valores)
+
+    def consultar(self, base, sql, parametros=None):
+        self.consultas.append((base, " ".join(sql.split())))
+
+
+class Esquema(unittest.TestCase):
+    def test_el_esquema_tiene_las_tablas_que_consulta_el_worker(self):
+        sql = (RAIZ / "d1" / "esquema-agregado.sql").read_text(encoding="utf-8")
+        for tabla in ("agregado_diario", "provincia", "carga", "meta", "dia_provincia"):
+            self.assertIn("CREATE TABLE IF NOT EXISTS " + tabla, sql)
+
+
+class Resumen(unittest.TestCase):
+    def test_resumir_deja_rango_y_total_en_meta_sin_recorrer_la_tabla(self):
+        modulo = cargar_modulo()
+        nube = NubeFalsa()
+        modulo.resumir(nube, "base")
+        self.assertEqual(len(nube.consultas), 1)
+        base, sql = nube.consultas[0]
+        self.assertEqual(base, "base")
+        self.assertIn("INSERT INTO meta", sql)
+        self.assertIn("FROM carga WHERE clave LIKE 'agregado:%'", sql)
+        self.assertNotIn("FROM agregado_diario", sql)
 
 
 class Agregado(unittest.TestCase):
