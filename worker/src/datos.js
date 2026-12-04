@@ -70,17 +70,16 @@ export async function evolucion(params, env) {
   }
   const { desde, hasta } = rangoPedido(params, await limites(env));
 
+  // España entera sale de la tabla ya sumada: la media de cada día pesa por
+  // número de estaciones y ahí ya viene hecha.
   const filas = provincia
     ? await env.DB.prepare(
         "SELECT fecha, medio, minimo, maximo, estaciones FROM agregado_diario " +
           "WHERE provincia = ? AND combustible = ? AND fecha BETWEEN ? AND ? ORDER BY fecha"
       ).bind(provincia, combustible, desde, hasta).all()
-    // España entera: la media de cada día pesa por número de estaciones
     : await env.DB.prepare(
-        "SELECT fecha, ROUND(SUM(medio * estaciones) / SUM(estaciones), 3) AS medio, " +
-          "MIN(minimo) AS minimo, MAX(maximo) AS maximo, SUM(estaciones) AS estaciones " +
-          "FROM agregado_diario WHERE combustible = ? AND fecha BETWEEN ? AND ? " +
-          "GROUP BY fecha ORDER BY fecha"
+        "SELECT fecha, medio, minimo, maximo, estaciones FROM nacional_dia " +
+          "WHERE combustible = ? AND fecha BETWEEN ? AND ? ORDER BY fecha"
       ).bind(combustible, desde, hasta).all();
 
   return {
@@ -92,15 +91,19 @@ export async function evolucion(params, env) {
 export async function comparativa(params, env) {
   const combustible = comprobarCombustible(params.get("combustible"));
   const { desde, hasta } = rangoPedido(params, await limites(env));
+  // Se agrupa por meses completos: la tabla mensual tiene 12 filas por
+  // provincia y año en vez de 365, y un rango que empieza a mitad de mes se
+  // lleva el mes entero.
+  const meses = { desde: desde.slice(0, 7), hasta: hasta.slice(0, 7) };
   const filas = await env.DB.prepare(
     "SELECT a.provincia AS codigo, COALESCE(p.nombre, a.provincia) AS nombre, " +
       "ROUND(SUM(a.medio * a.estaciones) / SUM(a.estaciones), 3) AS medio, " +
       "MIN(a.minimo) AS minimo, MAX(a.maximo) AS maximo, SUM(a.estaciones) AS estaciones " +
-      "FROM agregado_diario a LEFT JOIN provincia p ON p.codigo = a.provincia " +
-      "WHERE a.combustible = ? AND a.fecha BETWEEN ? AND ? " +
+      "FROM provincia_mes a LEFT JOIN provincia p ON p.codigo = a.provincia " +
+      "WHERE a.combustible = ? AND a.mes BETWEEN ? AND ? " +
       "GROUP BY a.provincia ORDER BY medio ASC"
-  ).bind(combustible, desde, hasta).all();
-  return { consulta: { combustible, desde, hasta }, filas: filas.results };
+  ).bind(combustible, meses.desde, meses.hasta).all();
+  return { consulta: { combustible, desde, hasta, meses }, filas: filas.results };
 }
 
 export async function estado(env) {

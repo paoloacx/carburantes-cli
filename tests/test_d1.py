@@ -47,8 +47,18 @@ class NubeFalsa:
 class Esquema(unittest.TestCase):
     def test_el_esquema_tiene_las_tablas_que_consulta_el_worker(self):
         sql = (RAIZ / "d1" / "esquema-agregado.sql").read_text(encoding="utf-8")
-        for tabla in ("agregado_diario", "provincia", "carga", "meta", "dia_provincia"):
+        for tabla in ("agregado_diario", "provincia", "carga", "meta", "dia_provincia",
+                      "nacional_dia", "provincia_mes"):
             self.assertIn("CREATE TABLE IF NOT EXISTS " + tabla, sql)
+
+
+class Precalcular(unittest.TestCase):
+    def test_las_tablas_derivadas_ponderan_por_estaciones(self):
+        sql = (RAIZ / "d1" / "precalcular.sql").read_text(encoding="utf-8")
+        self.assertEqual(sql.count("SUM(medio * estaciones) / SUM(estaciones)"), 2)
+        self.assertIn("INSERT INTO nacional_dia", sql)
+        self.assertIn("INSERT INTO provincia_mes", sql)
+        self.assertIn("SUBSTR(fecha, 1, 7)", sql)
 
 
 class Resumen(unittest.TestCase):

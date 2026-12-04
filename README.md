@@ -432,7 +432,7 @@ que añade cada día.
 |---|---|
 | `GET /api/rango` | primera y última fecha cargadas, filas, provincias y combustibles |
 | `GET /api/evolucion?combustible=GOA&provincia=28&desde=2026-01-01&hasta=2026-11-29` | media, mínimo, máximo y estaciones de cada día; sin `provincia`, España entera ponderada por estaciones |
-| `GET /api/comparativa?combustible=GOA&desde=…&hasta=…` | media del periodo por provincia, de la más barata a la más cara |
+| `GET /api/comparativa?combustible=GOA&desde=…&hasta=…` | media del periodo por provincia, de la más barata a la más cara; agrupa por meses completos, así que un rango que empieza a mitad de mes se lleva el mes entero |
 | `GET /api/estado` | rango disponible, número de filas y combustibles |
 
 Las respuestas de `/api/*` se guardan en la caché del Worker: repetir la misma
@@ -475,6 +475,31 @@ pedir el mínimo y el máximo de la tabla grande recorre sus 300.000 filas, y
 saberlo por adelantado sale casi gratis. `dia_provincia` apunta qué provincias
 ya están escritas para cada día, para que el cron, que reintenta, no sume dos
 veces lo que ya contó.
+
+Dos más guardan las sumas ya hechas, para que dibujar una línea de España
+entera o comparar provincias no recorra la tabla diaria:
+
+```sql
+CREATE TABLE nacional_dia (
+  combustible TEXT NOT NULL, fecha TEXT NOT NULL, medio REAL NOT NULL,
+  minimo REAL NOT NULL, maximo REAL NOT NULL, estaciones INTEGER NOT NULL,
+  PRIMARY KEY (combustible, fecha)
+) WITHOUT ROWID;
+
+CREATE TABLE provincia_mes (
+  combustible TEXT NOT NULL, mes TEXT NOT NULL, provincia TEXT NOT NULL,
+  medio REAL NOT NULL, minimo REAL NOT NULL, maximo REAL NOT NULL,
+  estaciones INTEGER NOT NULL,
+  PRIMARY KEY (combustible, mes, provincia)
+) WITHOUT ROWID;
+```
+
+El cron las va completando con el día nuevo. Para rellenarlas o rehacerlas a
+partir de la tabla diaria (por ejemplo, después de cargar historia antigua):
+
+```sh
+npx wrangler d1 execute carburantes-agregado --remote --file d1/precalcular.sql
+```
 
 Detalle por gasolinera, una base por año (`carburantes-detalle-2026`, …). Por
 defecto no se carga: ese detalle se pregunta en vivo con el MCP, que para eso

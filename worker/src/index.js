@@ -64,6 +64,7 @@ async function actualizarDia(env) {
   if (!estaciones.length) return { provincia, fecha, estado: "sin datos" };
 
   const sentencias = [];
+  const resumenes = [];
   for (const [abreviatura, campo] of CAMPOS) {
     const precios = [];
     for (const estacion of estaciones) {
@@ -72,19 +73,21 @@ async function actualizarDia(env) {
     }
     if (!precios.length) continue;
     const medio = precios.reduce((suma, precio) => suma + precio, 0) / precios.length;
+    const fila = {
+      combustible: abreviatura,
+      medio: Math.round(medio * 1000) / 1000,
+      minimo: Math.round(Math.min(...precios) * 1000) / 1000,
+      maximo: Math.round(Math.max(...precios) * 1000) / 1000,
+      estaciones: precios.length,
+    };
+    resumenes.push(fila);
     sentencias.push(
       env.DB.prepare(
         "INSERT INTO agregado_diario (fecha, provincia, combustible, medio, minimo, maximo, estaciones) " +
           "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (provincia, combustible, fecha) DO UPDATE SET " +
           "medio = excluded.medio, minimo = excluded.minimo, maximo = excluded.maximo, " +
           "estaciones = excluded.estaciones"
-      ).bind(
-        fecha, provincia, abreviatura,
-        Math.round(medio * 1000) / 1000,
-        Math.round(Math.min(...precios) * 1000) / 1000,
-        Math.round(Math.max(...precios) * 1000) / 1000,
-        precios.length
-      )
+      ).bind(fecha, provincia, fila.combustible, fila.medio, fila.minimo, fila.maximo, fila.estaciones)
     );
   }
   if (!sentencias.length) return { provincia, fecha, filas: 0 };
@@ -97,11 +100,40 @@ async function actualizarDia(env) {
     "INSERT OR IGNORE INTO dia_provincia (fecha, provincia) VALUES (?, ?)"
   ).bind(fecha, provincia).run();
   if (marca.meta.changes > 0) {
-    await env.DB.prepare(
+    // Las tablas derivadas se suman con el peso de las estaciones, igual que
+    // las calcula d1/precalcular.sql, para que el día nuevo no obligue a
+    // recalcular la historia entera.
+    const derivadas = [env.DB.prepare(
       "UPDATE meta SET desde = MIN(COALESCE(desde, ?1), ?1), " +
         "hasta = MAX(COALESCE(hasta, ?1), ?1), filas = filas + ?2, actualizado = ?3 " +
         "WHERE clave = 'agregado'"
-    ).bind(fecha, sentencias.length, new Date().toISOString()).run();
+    ).bind(fecha, sentencias.length, new Date().toISOString())];
+
+    for (const fila of resumenes) {
+      derivadas.push(
+        env.DB.prepare(
+          "INSERT INTO nacional_dia (combustible, fecha, medio, minimo, maximo, estaciones) " +
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (combustible, fecha) DO UPDATE SET " +
+            "medio = ROUND((nacional_dia.medio * nacional_dia.estaciones + excluded.medio * excluded.estaciones) " +
+            "/ (nacional_dia.estaciones + excluded.estaciones), 3), " +
+            "minimo = MIN(nacional_dia.minimo, excluded.minimo), " +
+            "maximo = MAX(nacional_dia.maximo, excluded.maximo), " +
+            "estaciones = nacional_dia.estaciones + excluded.estaciones"
+        ).bind(fila.combustible, fecha, fila.medio, fila.minimo, fila.maximo, fila.estaciones)
+      );
+      derivadas.push(
+        env.DB.prepare(
+          "INSERT INTO provincia_mes (combustible, mes, provincia, medio, minimo, maximo, estaciones) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (combustible, mes, provincia) DO UPDATE SET " +
+            "medio = ROUND((provincia_mes.medio * provincia_mes.estaciones + excluded.medio * excluded.estaciones) " +
+            "/ (provincia_mes.estaciones + excluded.estaciones), 3), " +
+            "minimo = MIN(provincia_mes.minimo, excluded.minimo), " +
+            "maximo = MAX(provincia_mes.maximo, excluded.maximo), " +
+            "estaciones = provincia_mes.estaciones + excluded.estaciones"
+        ).bind(fila.combustible, fecha.slice(0, 7), provincia, fila.medio, fila.minimo, fila.maximo, fila.estaciones)
+      );
+    }
+    await env.DB.batch(derivadas);
   }
   return { provincia, fecha, filas: sentencias.length };
 }

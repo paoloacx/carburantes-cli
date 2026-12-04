@@ -45,3 +45,29 @@ CREATE TABLE IF NOT EXISTS dia_provincia (
   provincia TEXT NOT NULL,
   PRIMARY KEY (fecha, provincia)
 ) WITHOUT ROWID;
+
+-- Serie nacional ya sumada: una fila por combustible y día, con la media
+-- ponderada por número de estaciones de las 52 provincias. Es lo que dibuja la
+-- línea de España entera sin recorrer la tabla grande.
+CREATE TABLE IF NOT EXISTS nacional_dia (
+  combustible TEXT NOT NULL,
+  fecha TEXT NOT NULL,
+  medio REAL NOT NULL,
+  minimo REAL NOT NULL,
+  maximo REAL NOT NULL,
+  estaciones INTEGER NOT NULL,
+  PRIMARY KEY (combustible, fecha)
+) WITHOUT ROWID;
+
+-- Lo mismo, pero por mes y provincia: la comparativa entre provincias de un
+-- periodo saca 12 filas por provincia en vez de 365.
+CREATE TABLE IF NOT EXISTS provincia_mes (
+  combustible TEXT NOT NULL,
+  mes TEXT NOT NULL,
+  provincia TEXT NOT NULL,
+  medio REAL NOT NULL,
+  minimo REAL NOT NULL,
+  maximo REAL NOT NULL,
+  estaciones INTEGER NOT NULL,
+  PRIMARY KEY (combustible, mes, provincia)
+) WITHOUT ROWID;
