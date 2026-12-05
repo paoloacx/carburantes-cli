@@ -9,7 +9,8 @@ binding = "DB"
 database_name = "carburantes-agregado"
 database_id = "58216592-7c57-4c4a-94ba-6acb8917b322"
 
-# Cada 15 minutos el Worker agrega una provincia del día cerrado; con 96
-# huecos al día le toca a cada una de las 52 provincias casi dos veces.
+# Cada 5 minutos el Worker agrega una provincia del día cerrado: las 52 caben
+# en cuatro horas y pico. Si el Ministerio se cae varios días, el cron sigue
+# por el día más antiguo que falte en vez de saltárselo.
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/5 * * * *"]

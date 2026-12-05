@@ -17,7 +17,6 @@ const CAMPOS = [
   ["G95E5", "Precio Gasolina 95 E5"],
   ["G98E5", "Precio Gasolina 98 E5"],
 ];
-const FRANJA_CRON = 15 * 60 * 1000;
 
 function respuesta(datos, estadoHttp = 200) {
   return new Response(JSON.stringify(datos), {
@@ -47,21 +46,78 @@ function ayerEnMadrid() {
   return madrid.getFullYear() + "-" + mes + "-" + dia;
 }
 
-// Agrega un fichero provincial del Ministerio y lo guarda en D1.
+function sumarDias(fecha, dias) {
+  const dia = new Date(fecha + "T00:00:00Z");
+  dia.setUTCDate(dia.getUTCDate() + dias);
+  return dia.toISOString().slice(0, 10);
+}
+
+// Qué día toca: el siguiente al último que quedó completo, o el de ayer si ya
+// vamos al día. Si el Ministerio se cae unos días, así se recuperan de uno en
+// uno en vez de dejar el hueco para siempre.
+async function diaObjetivo(env) {
+  const ayer = ayerEnMadrid();
+  const fila = await env.DB.prepare("SELECT hasta FROM meta WHERE clave = 'agregado'").first();
+  if (!fila || !fila.hasta || fila.hasta >= ayer) return ayer;
+  return sumarDias(fila.hasta, 1);
+}
+
+// El histórico a veces devuelve el último día disponible en vez del pedido.
+function esLaFecha(datos, fecha) {
+  const texto = datos && datos.Fecha ? String(datos.Fecha).trim() : "";
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(texto)) return true;
+  const [dia, mes, anio] = texto.split("/");
+  return anio + "-" + mes + "-" + dia === fecha;
+}
+
+function marcarProvincia(env, fecha, provincia) {
+  return env.DB.prepare(
+    "INSERT OR IGNORE INTO dia_provincia (fecha, provincia) VALUES (?, ?)"
+  ).bind(fecha, provincia).run();
+}
+
+function avanzarHasta(env, fecha) {
+  return env.DB.prepare(
+    "UPDATE meta SET hasta = MAX(COALESCE(hasta, ?1), ?1), actualizado = ?2 WHERE clave = 'agregado'"
+  ).bind(fecha, new Date().toISOString()).run();
+}
+
+// Agrega un fichero provincial del Ministerio y lo guarda en D1. Va una
+// provincia por ejecución: cada invocación tiene un tope de CPU pequeño y el
+// fichero provincial ya pesa lo suyo.
 async function actualizarDia(env) {
-  const fecha = ayerEnMadrid();
-  const indice = Math.floor(Date.now() / FRANJA_CRON) % PROVINCIAS.length;
-  const provincia = PROVINCIAS[indice];
+  const fecha = await diaObjetivo(env);
+  const hechas = await env.DB.prepare(
+    "SELECT provincia FROM dia_provincia WHERE fecha = ?"
+  ).bind(fecha).all();
+  const vistas = new Set(hechas.results.map((fila) => fila.provincia));
+  const provincia = PROVINCIAS.find((codigo) => !vistas.has(codigo));
+
+  if (!provincia) {
+    await avanzarHasta(env, fecha);
+    return { fecha, estado: "día completo" };
+  }
+
   const [anio, mes, dia] = fecha.split("-");
   // el ministerio no admite barra final aquí: .../FiltroProvincia/29-11-2026/40
   const url = MINISTERIO + "/EstacionesTerrestresHist/FiltroProvincia/" +
     dia + "-" + mes + "-" + anio + "/" + provincia;
 
-  const respuestaHttp = await fetch(url);
+  let respuestaHttp;
+  try {
+    respuestaHttp = await fetch(url);
+  } catch (error) {
+    return { provincia, fecha, estado: "sin conexión con el Ministerio", detalle: String(error && error.message) };
+  }
   if (!respuestaHttp.ok) return { provincia, fecha, estado: respuestaHttp.status, url };
   const datos = await respuestaHttp.json();
+  if (!esLaFecha(datos, fecha)) return { provincia, fecha, estado: "el ministerio devolvió otro día", suya: datos.Fecha };
   const estaciones = datos.ListaEESSPrecio || [];
-  if (!estaciones.length) return { provincia, fecha, estado: "sin datos" };
+  if (!estaciones.length) {
+    // sin surtidores ese día: se apunta para no reintentarla sin fin
+    await marcarProvincia(env, fecha, provincia);
+    return { provincia, fecha, estado: "sin datos" };
+  }
 
   const sentencias = [];
   const resumenes = [];
@@ -96,18 +152,24 @@ async function actualizarDia(env) {
   // El resumen de meta es lo que evita que las gráficas recorran la tabla
   // entera. Solo suma filas la primera vez que se escribe esta provincia en
   // este día: el cron reintenta y no debe contar dos veces.
-  const marca = await env.DB.prepare(
-    "INSERT OR IGNORE INTO dia_provincia (fecha, provincia) VALUES (?, ?)"
-  ).bind(fecha, provincia).run();
+  const marca = await marcarProvincia(env, fecha, provincia);
   if (marca.meta.changes > 0) {
     // Las tablas derivadas se suman con el peso de las estaciones, igual que
     // las calcula d1/precalcular.sql, para que el día nuevo no obligue a
     // recalcular la historia entera.
-    const derivadas = [env.DB.prepare(
-      "UPDATE meta SET desde = MIN(COALESCE(desde, ?1), ?1), " +
-        "hasta = MAX(COALESCE(hasta, ?1), ?1), filas = filas + ?2, actualizado = ?3 " +
-        "WHERE clave = 'agregado'"
-    ).bind(fecha, sentencias.length, new Date().toISOString())];
+    const ahora = new Date().toISOString();
+    const derivadas = [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO meta (clave, desde, hasta, filas, actualizado) " +
+          "VALUES ('agregado', ?1, ?1, 0, ?2)"
+      ).bind(fecha, ahora),
+      // el rango empieza aquí y suma filas; el final solo avanza cuando el día
+      // está completo, para que nadie lea medio día como si fuera el último
+      env.DB.prepare(
+        "UPDATE meta SET desde = MIN(COALESCE(desde, ?1), ?1), " +
+          "filas = filas + ?2, actualizado = ?3 WHERE clave = 'agregado'"
+      ).bind(fecha, sentencias.length, ahora),
+    ];
 
     for (const fila of resumenes) {
       derivadas.push(
@@ -135,6 +197,11 @@ async function actualizarDia(env) {
     }
     await env.DB.batch(derivadas);
   }
+
+  const cuenta = await env.DB.prepare(
+    "SELECT COUNT(*) AS hechas FROM dia_provincia WHERE fecha = ?"
+  ).bind(fecha).first();
+  if (cuenta.hechas >= PROVINCIAS.length) await avanzarHasta(env, fecha);
   return { provincia, fecha, filas: sentencias.length };
 }
 
@@ -194,7 +261,13 @@ export default {
   // El cron espera a que termine: así un fallo sale en los logs del Worker y
   // el día queda escrito antes de que la invocación se cierre.
   async scheduled(evento, env, ctx) {
-    const resultado = await actualizarDia(env);
-    console.log("cron", JSON.stringify(resultado));
+    // una caída del Ministerio no debe tumbar la invocación: se apunta y se
+    // reintenta en la siguiente
+    try {
+      const resultado = await actualizarDia(env);
+      console.log("cron", JSON.stringify(resultado));
+    } catch (error) {
+      console.log("cron falló", String(error && error.message));
+    }
   },
 };

@@ -533,10 +533,18 @@ quedan en `d1/bases.json`, que no se versiona: cada cuenta usa los suyos.
 
 ### Actualización diaria
 
-El cron `*/15 * * * *` del Worker agrega **una provincia por invocación**: con 96
-huecos al día, a cada una de las 52 provincias le toca casi dos veces. Descarga
-su fichero del día cerrado y hace upsert de tres filas: es trabajo de unos
-milisegundos. Se puede disparar a mano:
+El cron `*/5 * * * *` del Worker agrega **una provincia por invocación**, porque
+cada ejecución tiene un tope de CPU pequeño y el fichero provincial ya pesa lo
+suyo: descarga el día cerrado de esa provincia y hace upsert de tres filas. Con
+288 huecos al día, las 52 provincias caben en cuatro horas y pico.
+
+Siempre empieza por el día más antiguo que falte, no por el de ayer: si el
+Ministerio se cae unos días, el cron los va recuperando de uno en uno en vez de
+dejar el hueco. Un día se da por terminado cuando están sus 52 provincias (cada
+una apuntada en `dia_provincia`, con datos o sin ellos) y solo entonces avanza
+`meta.hasta`, así que las gráficas nunca muestran medio día como último dato.
+Los errores de red y los 503 se apuntan y se reintentan en la siguiente vuelta.
+Se puede disparar a mano:
 
 ```sh
 npx wrangler dev --remote --test-scheduled --config worker/wrangler.toml
