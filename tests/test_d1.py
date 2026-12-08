@@ -32,9 +32,16 @@ def estacion(provincia, goa="", gasolina="", gasolina98="", ident="1", municipio
 class NubeFalsa:
     """Se queda con las sentencias en vez de mandarlas a Cloudflare."""
 
-    def __init__(self):
+    def __init__(self, clase=None):
         self.sentencias = []
         self.consultas = []
+        self.clase = clase
+
+    def insertar(self, base, tabla, columnas, filas, conflicto):
+        return self.clase.insertar(self, base, tabla, columnas, filas, conflicto)
+
+    def insertar_cola(self, base, tabla, columnas, filas, cola):
+        return self.clase.insertar_cola(self, base, tabla, columnas, filas, cola)
 
     def _enviar(self, base, cabecera, valores, cola):
         self.sentencias.append((base, cabecera + ",".join(valores) + cola))
@@ -50,6 +57,37 @@ class Esquema(unittest.TestCase):
         for tabla in ("agregado_diario", "provincia", "carga", "meta", "dia_provincia",
                       "nacional_dia", "provincia_mes"):
             self.assertIn("CREATE TABLE IF NOT EXISTS " + tabla, sql)
+
+
+class Derivadas(unittest.TestCase):
+    def setUp(self):
+        self.modulo = cargar_modulo()
+        self.nube = NubeFalsa(self.modulo.Nube)
+        self.derivadas = self.modulo.Derivadas(self.nube, "base")
+
+    def test_la_serie_nacional_pesa_por_estaciones(self):
+        escritas = self.derivadas.dia("2021-03-05", [
+            ("28", "GOA", 1.5, 1.4, 1.6, 10),
+            ("08", "GOA", 1.4, 1.3, 1.5, 20),
+        ])
+        self.assertEqual(escritas, 1)
+        base, sql = self.nube.sentencias[0]
+        self.assertEqual(base, "base")
+        self.assertIn("INSERT INTO nacional_dia", sql)
+        self.assertIn("('GOA','2021-03-05',1.433,1.3,1.6,30)", sql)
+
+    def test_el_mes_se_vuelca_al_cambiar_y_se_mezcla(self):
+        self.derivadas.dia("2021-06-30", [("28", "GOA", 1.6, 1.5, 1.7, 10)])
+        self.derivadas.dia("2021-05-31", [("28", "GOA", 1.5, 1.4, 1.6, 10)])
+        meses = [sql for _, sql in self.nube.sentencias if "provincia_mes" in sql]
+        self.assertEqual(len(meses), 1)
+        self.assertIn("('GOA','2021-06','28',1.6,1.5,1.7,10)", meses[0])
+        self.assertIn("provincia_mes.medio * provincia_mes.estaciones", meses[0])
+
+    def test_volcar_no_repite_lo_ya_escrito(self):
+        self.derivadas.dia("2021-06-30", [("28", "GOA", 1.6, 1.5, 1.7, 10)])
+        self.assertGreater(self.derivadas.volcar(), 0)
+        self.assertEqual(self.derivadas.volcar(), 0)
 
 
 class Precalcular(unittest.TestCase):
@@ -121,7 +159,7 @@ class Inserciones(unittest.TestCase):
         self.nube = self.modulo.Nube("", "")
 
     def test_lotes_por_debajo_del_limite_de_d1(self):
-        falsa = NubeFalsa()
+        falsa = NubeFalsa(self.modulo.Nube)
         filas = [("p{}".format(i), "GOA", 1.5, 1.5, 1.5, 10) for i in range(5000)]
         escritas = self.modulo.Nube.insertar(falsa, "base", "agregado_diario",
                                              ["provincia", "combustible", "medio", "minimo", "maximo", "estaciones"],
@@ -133,7 +171,7 @@ class Inserciones(unittest.TestCase):
             self.assertIn("ON CONFLICT (provincia,combustible,fecha) DO UPDATE SET", sql)
 
     def test_sin_filas_no_manda_nada(self):
-        falsa = NubeFalsa()
+        falsa = NubeFalsa(self.modulo.Nube)
         escritas = self.modulo.Nube.insertar(falsa, "base", "carga", ["clave"], [], "clave")
         self.assertEqual(escritas, 0)
         self.assertEqual(falsa.sentencias, [])

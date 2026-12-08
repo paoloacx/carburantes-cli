@@ -494,8 +494,14 @@ CREATE TABLE provincia_mes (
 ) WITHOUT ROWID;
 ```
 
-El cron las va completando con el día nuevo. Para rellenarlas o rehacerlas a
-partir de la tabla diaria (por ejemplo, después de cargar historia antigua):
+El cron las va completando con el día nuevo y el cargador hace lo mismo con los
+días que va metiendo, así que cargar historia no obliga a recalcular nada: el
+día recién escrito tiene todas las provincias en memoria y de ahí sale la fila
+nacional, y los meses se acumulan y se vuelcan al cambiar de mes (mezclar dos
+parciales por número de estaciones da el mismo resultado que calcular el mes
+entero). Cuesta tres escrituras por día más una tanda por mes, y cero lecturas.
+
+Si alguna vez hay que rehacerlas desde la tabla diaria entera:
 
 ```sh
 npx wrangler d1 execute carburantes-agregado --remote --file d1/precalcular.sql

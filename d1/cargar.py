@@ -200,13 +200,23 @@ class Nube:
 
     def insertar(self, base, tabla, columnas, filas, conflicto):
         """Inserta con valores literales: D1 solo admite 100 parámetros por consulta."""
-        if not filas:
-            return 0
         actualizan = ",".join(
             "{0}=excluded.{0}".format(c) for c in columnas if c not in conflicto.split(",")
         )
+        return self.insertar_cola(
+            base, tabla, columnas, filas,
+            " ON CONFLICT ({}) DO UPDATE SET {}".format(conflicto, actualizan),
+        )
+
+    def insertar_cola(self, base, tabla, columnas, filas, cola):
+        """Como `insertar`, pero con la cola de conflicto que haga falta.
+
+        Las tablas derivadas no se sobrescriben: suman el día nuevo a lo que ya
+        había, ponderando por número de estaciones.
+        """
+        if not filas:
+            return 0
         cabecera = "INSERT INTO {} ({}) VALUES ".format(tabla, ",".join(columnas))
-        cola = " ON CONFLICT ({}) DO UPDATE SET {}".format(conflicto, actualizan)
         escritas = 0
         trozo = []
         tamano = len(cabecera) + len(cola)
@@ -395,6 +405,76 @@ def resumir(nube, base):
     """)
 
 
+MEZCLA_MES = (
+    " ON CONFLICT (combustible, mes, provincia) DO UPDATE SET "
+    "medio = ROUND((provincia_mes.medio * provincia_mes.estaciones"
+    " + excluded.medio * excluded.estaciones)"
+    " / (provincia_mes.estaciones + excluded.estaciones), 3), "
+    "minimo = MIN(provincia_mes.minimo, excluded.minimo), "
+    "maximo = MAX(provincia_mes.maximo, excluded.maximo), "
+    "estaciones = provincia_mes.estaciones + excluded.estaciones"
+)
+
+
+class Derivadas:
+    """Mantiene nacional_dia y provincia_mes al día sin leer la tabla grande.
+
+    El día recién escrito tiene todas las provincias en memoria, así que la
+    serie nacional sale de ahí sin consultar nada. Los meses se acumulan y se
+    vuelcan al cambiar de mes: mezclar dos parciales por número de estaciones da
+    el mismo resultado que calcular el mes entero de una vez.
+    """
+
+    COLUMNAS = ["combustible", "fecha", "medio", "minimo", "maximo", "estaciones"]
+    COLUMNAS_MES = ["combustible", "mes", "provincia", "medio", "minimo", "maximo", "estaciones"]
+
+    def __init__(self, nube, base):
+        self.nube = nube
+        self.base = base
+        self.meses = {}
+        self.mes_en_curso = None
+
+    def dia(self, fecha, filas):
+        """Suma un día. `filas` son (provincia, combustible, medio, min, max, estaciones)."""
+        nacional = {}
+        for provincia, combustible, medio, minimo, maximo, estaciones in filas:
+            datos = nacional.setdefault(combustible, [0.0, 0, minimo, maximo])
+            datos[0] += medio * estaciones
+            datos[1] += estaciones
+            datos[2] = min(datos[2], minimo)
+            datos[3] = max(datos[3], maximo)
+            mes = self.meses.setdefault(
+                (fecha[:7], provincia, combustible), [0.0, 0, minimo, maximo])
+            mes[0] += medio * estaciones
+            mes[1] += estaciones
+            mes[2] = min(mes[2], minimo)
+            mes[3] = max(mes[3], maximo)
+
+        del_dia = [
+            (combustible, fecha, round(suma / estaciones, 3), minimo, maximo, estaciones)
+            for combustible, (suma, estaciones, minimo, maximo) in nacional.items()
+            if estaciones
+        ]
+        escritas = self.nube.insertar(
+            self.base, "nacional_dia", self.COLUMNAS, del_dia, "combustible,fecha")
+
+        if self.mes_en_curso and self.mes_en_curso != fecha[:7]:
+            escritas += self.volcar()
+        self.mes_en_curso = fecha[:7]
+        return escritas
+
+    def volcar(self):
+        """Escribe los meses acumulados, mezclándolos con lo que ya hubiera."""
+        filas = [
+            (combustible, mes, provincia, round(suma / estaciones, 3), minimo, maximo, estaciones)
+            for (mes, provincia, combustible), (suma, estaciones, minimo, maximo) in self.meses.items()
+            if estaciones
+        ]
+        self.meses = {}
+        return self.nube.insertar_cola(
+            self.base, "provincia_mes", self.COLUMNAS_MES, filas, MEZCLA_MES)
+
+
 def total_usado(nube, bases):
     total = 0
     for base in [bases.get("agregado")] + [p for partes in bases.get("detalle", {}).values() for p in partes]:
@@ -463,6 +543,7 @@ def main(argv=None):
     print("Ya cargados: {} días de agregado, {} de detalle".format(
         len(hechos_agregado), len(hechos_detalle)))
 
+    derivadas = Derivadas(nube, bases["agregado"])
     dias = [desde + dt.timedelta(days=i) for i in range((hasta - desde).days + 1)]
     dias.reverse()  # de lo más reciente hacia atrás
     con_detalle = set(dias[:max(0, args.detalle)])
@@ -487,7 +568,9 @@ def main(argv=None):
             resumen["vacios"] += 1
             print("  {}  sin datos".format(dia.isoformat()))
             return
-        pendiente = len(filas) + (len(detalle) if dia in con_detalle else 0)
+        # cada día deja la fila nacional de cada combustible y, de vez en cuando,
+        # el vuelco del mes: se cuenta para no pasarse del tope de escrituras
+        pendiente = len(filas) + (len(detalle) if dia in con_detalle else 0) + 4
         if escritas + pendiente > args.max_filas:
             print("  {}: paro, el tope de filas de esta pasada está a punto".format(dia.isoformat()))
             fin = True
@@ -508,6 +591,7 @@ def main(argv=None):
                 "provincia,combustible,fecha",
             )
             escritas += apuntar(nube, bases["agregado"], clave, len(filas))
+            escritas += derivadas.dia(dia.isoformat(), filas)
             hechos_agregado.add(clave)
             resumen["agregado"] += 1
             nube.olvidar_tamano(bases["agregado"])
@@ -563,6 +647,7 @@ def main(argv=None):
         resumen["agregado"], resumen["detalle"], resumen["vacios"],
         "{:,}".format(escritas).replace(",", "."), time.time() - inicio))
     if not args.simular:
+        escritas += derivadas.volcar()
         resumir(nube, bases["agregado"])
         tamanos(nube, bases)
     return 0
