@@ -13,7 +13,7 @@ Del servicio REST de precios de carburantes del Ministerio para la Transición
 Ecológica y el Reto Demográfico:
 
 ```
-https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes
+https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes
 ```
 
 Se usan dos ficheros distintos:

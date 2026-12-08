@@ -107,7 +107,7 @@ export const PAGINA = [
   '    </div>',
   '  </section>',
   '  <p class="pie">',
-  '    Fuente: <a href="https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/">servicio REST de precios de carburantes</a>',
+  '    Fuente: <a href="https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/">servicio REST de precios de carburantes</a>',
   '    del Ministerio para la Transición Ecológica y el Reto Demográfico. Cada punto es la media, el mínimo y el máximo de las gasolineras de ese día;',
   '    en España entera la media pesa por número de estaciones.',
   '    <br>Historia diaria guardada en Cloudflare D1 y cargada con <code>carburantes</code>.',

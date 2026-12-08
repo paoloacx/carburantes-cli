@@ -5,7 +5,7 @@ import { PAGINA } from "./pagina.js";
 import { COMBUSTIBLES, ErrorPeticion, comparativa, estado, evolucion, resumen } from "./datos.js";
 import { manejarMcp } from "./mcp.js";
 
-const MINISTERIO = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
+const MINISTERIO = "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes";
 const PROVINCIAS = [
   "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16",
   "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32",
@@ -65,7 +65,7 @@ async function diaObjetivo(env) {
 // El histórico a veces devuelve el último día disponible en vez del pedido.
 function esLaFecha(datos, fecha) {
   const texto = datos && datos.Fecha ? String(datos.Fecha).trim() : "";
-  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(texto)) return true;
+  if (!/^\d{2}\/\d{2}\/\d{4}( \d{1,2}:\d{2}(:\d{2})?)?$/.test(texto)) return true;
   const [dia, mes, anio] = texto.split("/");
   return anio + "-" + mes + "-" + dia === fecha;
 }

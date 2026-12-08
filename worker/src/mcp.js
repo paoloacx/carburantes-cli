@@ -8,7 +8,7 @@ export const VERSION_MCP = "1.0.0";
 const PROTOCOLOS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const PROTOCOLO_POR_DEFECTO = "2024-11-05";
 
-const MINISTERIO = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes";
+const MINISTERIO = "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes";
 // a donde se manda a quien pida toda España
 const WEB = "https://carburantes-precios.paolocorreyero.workers.dev";
 // una respuesta con información, no un fallo: se devuelve sin marcar error

@@ -40,7 +40,7 @@ import urllib.request
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 RAIZ = pathlib.Path(__file__).resolve().parent
-API = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes"
+API = "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes"
 CF = "https://api.cloudflare.com/client/v4"
 
 # los tres combustibles que dibujan las gráficas

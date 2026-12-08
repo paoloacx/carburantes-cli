@@ -38,7 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 VERSION = "1.3.0"
 
-API = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes"
+API = "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes"
 UA = "carburantes-cli/{} (+https://github.com/paoloacx/carburantes-cli)".format(VERSION)
 
 # cada producto con precio tiene su campo; los que no lo tienen no se pueden consultar
