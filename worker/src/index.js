@@ -52,21 +52,31 @@ function sumarDias(fecha, dias) {
   return dia.toISOString().slice(0, 10);
 }
 
-// Qué día toca: el siguiente al último que quedó completo, o el de ayer si ya
-// vamos al día. Si el Ministerio se cae unos días, así se recuperan de uno en
-// uno en vez de dejar el hueco para siempre.
+// Qué día toca: el siguiente al último que quedó completo, saltando los que el
+// cargador ya metió enteros (los apunta en `carga`), o el de ayer si la base
+// está vacía. Si el Ministerio se cae unos días, así se recuperan de uno en uno
+// en vez de dejar el hueco para siempre. Devuelve null si no falta nada.
 async function diaObjetivo(env) {
   const ayer = ayerEnMadrid();
   const fila = await env.DB.prepare("SELECT hasta FROM meta WHERE clave = 'agregado'").first();
-  if (!fila || !fila.hasta || fila.hasta >= ayer) return ayer;
-  return sumarDias(fila.hasta, 1);
+  let fecha = !fila || !fila.hasta ? ayer : sumarDias(fila.hasta, 1);
+  while (fecha <= ayer) {
+    const cargado = await env.DB.prepare(
+      "SELECT filas FROM carga WHERE clave = ?"
+    ).bind("agregado:" + fecha).first();
+    if (!cargado) return fecha;
+    await avanzarHasta(env, fecha);
+    fecha = sumarDias(fecha, 1);
+  }
+  return null;
 }
 
 // El histórico a veces devuelve el último día disponible en vez del pedido.
 function esLaFecha(datos, fecha) {
   const texto = datos && datos.Fecha ? String(datos.Fecha).trim() : "";
   if (!/^\d{2}\/\d{2}\/\d{4}( \d{1,2}:\d{2}(:\d{2})?)?$/.test(texto)) return true;
-  const [dia, mes, anio] = texto.split("/");
+  // el histórico manda "02/12/2026 0:00:00": la hora sobra para comparar
+  const [dia, mes, anio] = texto.split(" ")[0].split("/");
   return anio + "-" + mes + "-" + dia === fecha;
 }
 
@@ -87,6 +97,7 @@ function avanzarHasta(env, fecha) {
 // fichero provincial ya pesa lo suyo.
 async function actualizarDia(env) {
   const fecha = await diaObjetivo(env);
+  if (!fecha) return { estado: "al día" };
   const hechas = await env.DB.prepare(
     "SELECT provincia FROM dia_provincia WHERE fecha = ?"
   ).bind(fecha).all();
