@@ -422,9 +422,10 @@ Las gráficas están en:
 **https://carburantes-precios.paolocorreyero.workers.dev**
 
 Una línea por combustible, selector de provincia (o España entera) y rango de
-fechas, más una comparativa entre provincias del periodo elegido. Hay datos del
-1 de julio de 2021 en adelante. Los sirve un Worker con una base D1 y un cron
-que añade cada día.
+fechas, más una comparativa entre provincias del periodo elegido. La dirección
+guarda el estado (provincia, fechas y combustibles), así que un enlace se puede
+compartir tal cual, y hay un botón para bajar la serie visible en CSV. Los
+sirve un Worker con una base D1 y un cron que añade cada día.
 
 ### Endpoints de solo lectura
 
