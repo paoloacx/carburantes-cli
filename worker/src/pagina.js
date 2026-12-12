@@ -10,7 +10,7 @@ export const PAGINA = `<!doctype html>
 <meta name="description" content="Precio medio diario de la gasolina y el gasóleo por provincia desde 2017, con datos del Ministerio para la Transición Ecológica.">
 <style>
 :root{
-  color-scheme:light dark;
+  color-scheme:light;
   --fondo:#eef1f6; --panel:#ffffff; --panel-2:#f8fafc;
   --tinta:#0b1220; --tenue:#5b6472; --borde:#dfe4ec; --acento:#1d4ed8;
   --verde:#0b7a5a; --rojo:#b42318;
@@ -18,13 +18,22 @@ export const PAGINA = `<!doctype html>
   --sombra:0 1px 2px rgba(11,18,32,.06), 0 14px 30px -18px rgba(11,18,32,.35);
 }
 @media (prefers-color-scheme:dark){
-  :root{
+  :root:not([data-tema="claro"]){
+    color-scheme:dark;
     --fondo:#0a0e15; --panel:#131a24; --panel-2:#0f151e;
     --tinta:#eef1f6; --tenue:#98a2b3; --borde:#222c3a; --acento:#7aa2ff;
     --verde:#4ade80; --rojo:#f87171;
     --goa:#7aa2ff; --g95:#ff8f8f; --g98:#5fd68a;
     --sombra:0 1px 2px rgba(0,0,0,.4), 0 18px 36px -22px rgba(0,0,0,.9);
   }
+}
+:root[data-tema="oscuro"]{
+  color-scheme:dark;
+  --fondo:#0a0e15; --panel:#131a24; --panel-2:#0f151e;
+  --tinta:#eef1f6; --tenue:#98a2b3; --borde:#222c3a; --acento:#7aa2ff;
+  --verde:#4ade80; --rojo:#f87171;
+  --goa:#7aa2ff; --g95:#ff8f8f; --g98:#5fd68a;
+  --sombra:0 1px 2px rgba(0,0,0,.4), 0 18px 36px -22px rgba(0,0,0,.9);
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -46,6 +55,7 @@ a:hover{border-bottom-color:currentColor}
 }
 /* ---------------------------------------------------------------- portada */
 .cabecera{
+  position:relative;
   margin:0 -20px 26px;padding:44px 20px 34px;
   background:linear-gradient(180deg,var(--panel) 0%,var(--panel-2) 100%);
   border-bottom:1px solid var(--borde);
@@ -65,6 +75,24 @@ a:hover{border-bottom-color:currentColor}
   background:var(--panel);border:1px solid var(--borde);border-radius:16px;
   box-shadow:var(--sombra);padding:20px 22px;justify-self:stretch;
 }
+.tema{
+  position:absolute;top:14px;right:18px;padding:6px 13px;border-radius:999px;
+  font-size:.78rem;font-weight:600;color:var(--tenue);background:var(--panel);
+  border:1px solid var(--borde);
+}
+.tema:hover{color:var(--tinta)}
+.destacado-fuentes{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 12px}
+.destacado-fuentes button{
+  border-radius:999px;padding:3px 10px;font-size:.72rem;font-weight:600;
+  background:var(--panel-2);color:var(--tenue);border:1px solid transparent;
+  display:inline-flex;align-items:center;gap:6px;min-height:0;line-height:1.5;
+}
+.destacado-fuentes button:hover{color:var(--tinta)}
+.destacado-fuentes button[aria-pressed="true"]{color:var(--tinta);border-color:var(--borde);background:var(--panel)}
+.destacado-fuentes .punto{width:7px;height:7px;border-radius:50%;background:var(--tono);flex:none}
+.destacado-fuentes [data-f="GOA"]{--tono:var(--goa)}
+.destacado-fuentes [data-f="G95E5"]{--tono:var(--g95)}
+.destacado-fuentes [data-f="G98E5"]{--tono:var(--g98)}
 .destacado .etiqueta{
   display:flex;align-items:center;gap:8px;
   font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--tenue);margin-bottom:10px;
@@ -158,6 +186,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   h1{font-size:1.78rem;line-height:1.12}
   .entradilla{font-size:.96rem}
   .destacado{padding:16px 18px}
+  .tema{top:10px;right:12px;min-height:0;padding:5px 11px}
+  .destacado-fuentes button{min-height:0;padding:3px 9px}
   .destacado .valor{font-size:2.1rem}
   .barra{gap:13px}
   .campo{flex:1 1 140px}
@@ -183,6 +213,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 <main>
 
 <header class="cabecera">
+  <button type="button" class="tema" id="tema" aria-label="Cambiar entre tema claro y oscuro">Oscuro</button>
   <div class="cabecera-interior">
     <div>
       <p class="eyebrow">Carburantes · España</p>
@@ -193,7 +224,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       </p>
     </div>
     <div class="destacado" id="destacado">
-      <div class="etiqueta"><i class="punto"></i><span id="destacado-etiqueta">Cargando…</span></div>
+      <div class="destacado-fuentes" id="destacado-fuentes" role="group" aria-label="Combustible de la cabecera"></div>
+      <div class="etiqueta"><i class="punto" id="destacado-punto"></i><span id="destacado-etiqueta">Cargando…</span></div>
       <strong class="valor" id="destacado-valor">—</strong>
       <div class="pie-cifra" id="destacado-pie"></div>
     </div>
@@ -306,6 +338,7 @@ var cajaBarras = document.getElementById("caja-barras");
 var cifras = document.getElementById("cifras");
 var rango = { desde: null, hasta: null };
 var series = [];
+var destacado = null;
 var grafica = null;
 var barras = null;
 
@@ -387,6 +420,7 @@ function pintaDestacado(lista) {
   var primero = filas[0];
   var cambio = ultimo.medio - primero.medio;
   etiqueta.textContent = NOMBRES[lista.consulta.combustible] + " · último dato";
+  document.getElementById("destacado-punto").style.background = colorDe(lista.consulta.combustible);
   valor.innerHTML = "";
   valor.appendChild(document.createTextNode(dinero(ultimo.medio)));
   var sufijo = document.createElement("small");
@@ -407,6 +441,38 @@ function pintaDestacado(lista) {
   var cuando = document.createElement("span");
   cuando.textContent = fechaCorta(ultimo.fecha);
   pie.appendChild(cuando);
+}
+
+function serieDe(combustible) {
+  for (var i = 0; i < series.length; i++) {
+    if (series[i].consulta.combustible === combustible) return series[i];
+  }
+  return series[0];
+}
+
+function pintaFuentes() {
+  var caja = document.getElementById("destacado-fuentes");
+  caja.innerHTML = "";
+  if (series.length < 2) { caja.hidden = true; return; }
+  caja.hidden = false;
+  series.forEach(function (lista) {
+    var boton = document.createElement("button");
+    boton.type = "button";
+    boton.dataset.f = lista.consulta.combustible;
+    boton.setAttribute("aria-pressed", String(lista.consulta.combustible === destacado));
+    var punto = document.createElement("i");
+    punto.className = "punto";
+    boton.appendChild(punto);
+    boton.appendChild(document.createTextNode(NOMBRES[lista.consulta.combustible]));
+    boton.addEventListener("click", function () {
+      destacado = lista.consulta.combustible;
+      pintaFuentes();
+      pintaDestacado(serieDe(destacado));
+      pintaCifras(serieDe(destacado));
+      guardaUrl();
+    });
+    caja.appendChild(boton);
+  });
 }
 
 // ---------------------------------------------------------------- cifras
@@ -622,18 +688,21 @@ function dibujar() {
   aviso("Cargando…");
   Promise.all(elegidos.map(consulta)).then(function (listas) {
     series = listas;
+    var disponibles = listas.map(function (l) { return l.consulta.combustible; });
+    if (disponibles.indexOf(destacado) === -1) destacado = disponibles[0];
     var puntos = listas.reduce(function (total, l) { return total + l.filas.length; }, 0);
-    pintaDestacado(listas[0]);
-    pintaCifras(listas[0]);
+    pintaFuentes();
+    pintaDestacado(serieDe(destacado));
+    pintaCifras(serieDe(destacado));
     pintaLinea(listas);
     var zona = selProvincia.value
       ? selProvincia.options[selProvincia.selectedIndex].text
       : "España entera (todas las gasolineras juntas)";
-    var nombre = NOMBRES[listas[0].consulta.combustible];
+    var nombre = NOMBRES[destacado];
     document.getElementById("nota-linea").textContent = zona + " · " + fechaCorta(listas[0].consulta.desde) + " a " + fechaCorta(listas[0].consulta.hasta);
     document.getElementById("nota-barras").textContent = nombre + " · media del periodo por provincia, de la más barata a la más cara";
     aviso(puntos ? "" : "No hay datos en este rango.", !puntos);
-    var parametros = "?combustible=" + elegidos[0] + "&desde=" + desde.value + "&hasta=" + hasta.value;
+    var parametros = "?combustible=" + destacado + "&desde=" + desde.value + "&hasta=" + hasta.value;
     return pide("/api/comparativa" + parametros).then(pintaBarras);
   }).catch(function (error) { aviso("Error: " + error.message, true); });
   guardaUrl();
@@ -690,6 +759,7 @@ function guardaUrl() {
   if (hasta.value) parametros.push("h=" + hasta.value);
   var elegidos = marcados();
   if (elegidos.length && elegidos.length < 3) parametros.push("c=" + elegidos.join(","));
+  if (destacado) parametros.push("f=" + destacado);
   var url = location.pathname + (parametros.length ? "?" + parametros.join("&") : "");
   history.replaceState(null, "", url);
 }
@@ -707,7 +777,26 @@ function leeUrl() {
       }
     }
   }
-  return { desde: parametros.get("d"), hasta: parametros.get("h"), provincia: provincia };
+  var favorito = parametros.get("f") || "";
+  if (!NOMBRES[favorito]) favorito = "";
+  return { desde: parametros.get("d"), hasta: parametros.get("h"), provincia: provincia, destacado: favorito };
+}
+
+// ---------------------------------------------------------------- tema
+function temaGuardado() {
+  try { return localStorage.getItem("carburantes-tema") || ""; } catch (e) { return ""; }
+}
+function temaActual() {
+  var guardado = temaGuardado();
+  if (guardado === "claro" || guardado === "oscuro") return guardado;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro";
+}
+function aplicaTema(tema) {
+  if (tema === "claro" || tema === "oscuro") document.documentElement.dataset.tema = tema;
+  else delete document.documentElement.dataset.tema;
+  var boton = document.getElementById("tema");
+  boton.textContent = tema === "oscuro" ? "Claro" : "Oscuro";
+  boton.setAttribute("aria-label", tema === "oscuro" ? "Cambiar a tema claro" : "Cambiar a tema oscuro");
 }
 
 // ---------------------------------------------------------------- arranque
@@ -729,7 +818,16 @@ for (var i = 0; i < botonesRango.length; i++) {
   });
 }
 
+aplicaTema(temaActual());
+document.getElementById("tema").addEventListener("click", function () {
+  var siguiente = temaActual() === "oscuro" ? "claro" : "oscuro";
+  try { localStorage.setItem("carburantes-tema", siguiente); } catch (e) {}
+  aplicaTema(siguiente);
+  if (series.length) dibujar();
+});
+
 var pedido = leeUrl();
+if (pedido.destacado && marcados().indexOf(pedido.destacado) !== -1) destacado = pedido.destacado;
 pide("/api/rango").then(function (datos) {
   rango.desde = datos.desde;
   rango.hasta = datos.hasta;
