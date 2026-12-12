@@ -11,186 +11,249 @@ export const PAGINA = `<!doctype html>
 <style>
 :root{
   color-scheme:light dark;
-  --papel:#faf9f6; --panel:#ffffff; --tinta:#171614; --tenue:#6d6a62; --filete:#e2dfd7;
-  --acento:#1b4a7a; --goa:#1b4a7a; --g95:#9e3b2b; --g98:#43663a;
+  --fondo:#eef1f6; --panel:#ffffff; --panel-2:#f8fafc;
+  --tinta:#0b1220; --tenue:#5b6472; --borde:#dfe4ec; --acento:#1d4ed8;
+  --verde:#0b7a5a; --rojo:#b42318;
+  --goa:#2563eb; --g95:#dc2626; --g98:#0f9d58;
+  --sombra:0 1px 2px rgba(11,18,32,.06), 0 14px 30px -18px rgba(11,18,32,.35);
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --papel:#14161a; --panel:#1a1d21; --tinta:#ecebe6; --tenue:#9c9890; --filete:#2a2e34;
-    --acento:#8ab6e0; --goa:#8ab6e0; --g95:#d98a76; --g98:#93c07c;
+    --fondo:#0a0e15; --panel:#131a24; --panel-2:#0f151e;
+    --tinta:#eef1f6; --tenue:#98a2b3; --borde:#222c3a; --acento:#7aa2ff;
+    --verde:#4ade80; --rojo:#f87171;
+    --goa:#7aa2ff; --g95:#ff8f8f; --g98:#5fd68a;
+    --sombra:0 1px 2px rgba(0,0,0,.4), 0 18px 36px -22px rgba(0,0,0,.9);
   }
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{
-  margin:0; background:var(--papel); color:var(--tinta);
+  margin:0;background:var(--fondo);color:var(--tinta);
   font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
 }
-main{max-width:1060px;margin:0 auto;padding:52px 24px 72px}
+main{max-width:1080px;margin:0 auto;padding:0 20px 72px}
 h1,h2{font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;font-weight:600}
-h1{font-size:clamp(1.9rem,4.2vw,2.55rem);line-height:1.12;letter-spacing:-0.015em;margin:0 0 12px}
-h2{font-size:1.1rem;letter-spacing:-0.01em;margin:0 0 3px}
-h3{font-size:.95rem;margin:0 0 6px}
+h1{font-size:clamp(2rem,4.6vw,2.9rem);line-height:1.06;letter-spacing:-0.02em;margin:0 0 14px}
+h2{font-size:1.16rem;letter-spacing:-0.01em;margin:0}
 p{margin:0 0 12px}
-a{color:var(--acento);text-decoration-thickness:1px;text-underline-offset:2px}
-a:hover{text-decoration-thickness:2px}
-.antetitulo{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--tenue);margin:0 0 20px}
-.entradilla{font-size:1.03rem;line-height:1.6;max-width:60ch;margin:0 0 22px;color:#393732}
-@media (prefers-color-scheme:dark){.entradilla{color:#cac7c0}}
-.meta{
-  display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;
-  border-top:1px solid var(--filete);padding-top:12px;
-  font-size:.82rem;color:var(--tenue);font-variant-numeric:tabular-nums;
+a{color:var(--acento);text-decoration:none;border-bottom:1px solid rgba(29,78,216,.3)}
+a:hover{border-bottom-color:currentColor}
+.tarjeta{
+  background:var(--panel);border:1px solid var(--borde);border-radius:16px;
+  box-shadow:var(--sombra);padding:22px;
 }
-.meta b{font-weight:600;color:var(--tinta)}
-.aviso-cns{color:#9e3b2b}
-@media (prefers-color-scheme:dark){.aviso-cns{color:#d98a76}}
-.barra{
-  display:flex;flex-wrap:wrap;gap:16px 22px;align-items:flex-end;
-  padding:18px 0 20px;border-bottom:1px solid var(--filete);
+/* ---------------------------------------------------------------- portada */
+.cabecera{
+  margin:0 -20px 26px;padding:44px 20px 34px;
+  background:linear-gradient(180deg,var(--panel) 0%,var(--panel-2) 100%);
+  border-bottom:1px solid var(--borde);
 }
-.campo{display:flex;flex-direction:column;gap:5px}
-.campo > span,.rangos > span{font-size:.68rem;letter-spacing:.11em;text-transform:uppercase;color:var(--tenue)}
+.cabecera-interior{
+  max-width:1040px;margin:0 auto;display:grid;gap:26px;
+  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:end;
+}
+@media (max-width:820px){.cabecera-interior{grid-template-columns:1fr;gap:22px}}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;margin:0 0 16px;
+  font-size:.7rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tenue);
+}
+.eyebrow::before{content:"";width:22px;height:2px;background:var(--acento);border-radius:2px}
+.entradilla{font-size:1.02rem;line-height:1.6;max-width:52ch;color:var(--tenue);margin:0}
+.destacado{
+  background:var(--panel);border:1px solid var(--borde);border-radius:16px;
+  box-shadow:var(--sombra);padding:20px 22px;justify-self:stretch;
+}
+.destacado .etiqueta{
+  display:flex;align-items:center;gap:8px;
+  font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--tenue);margin-bottom:10px;
+}
+.destacado .punto{width:9px;height:9px;border-radius:50%;background:var(--goa);flex:none}
+.destacado .valor{
+  display:block;font-size:2.6rem;line-height:1;letter-spacing:-0.03em;
+  font-variant-numeric:tabular-nums;font-weight:700;
+}
+.destacado .valor small{font-size:1rem;font-weight:500;letter-spacing:0;color:var(--tenue);margin-left:4px}
+.destacado .pie-cifra{
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;
+  font-size:.84rem;color:var(--tenue);font-variant-numeric:tabular-nums;
+}
+.delta{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+  font-size:.8rem;font-weight:600;font-variant-numeric:tabular-nums;
+  background:rgba(11,122,90,.1);color:var(--verde);
+}
+.delta.sube{background:rgba(180,35,24,.1);color:var(--rojo)}
+.delta.plano{background:rgba(91,100,114,.12);color:var(--tenue)}
+/* ---------------------------------------------------------------- controles */
+.barra-tarjeta{padding:16px 18px;margin-bottom:22px}
+.barra{display:flex;flex-wrap:wrap;gap:16px 20px;align-items:flex-end}
+.campo{display:flex;flex-direction:column;gap:6px;min-width:0}
+.campo > span,.rangos > span{
+  font-size:.68rem;letter-spacing:.11em;text-transform:uppercase;color:var(--tenue);font-weight:600;
+}
 select,input[type="date"],button{
   font:inherit;color:var(--tinta);background:var(--panel);
-  border:1px solid var(--filete);border-radius:3px;padding:6px 9px;line-height:1.3;
+  border:1px solid var(--borde);border-radius:9px;padding:8px 11px;line-height:1.3;
+  transition:border-color .12s ease, box-shadow .12s ease;
+}
+select:hover,input[type="date"]:hover,button:hover{border-color:var(--tenue)}
+select:focus-visible,input:focus-visible,button:focus-visible{
+  outline:none;border-color:var(--acento);box-shadow:0 0 0 3px rgba(29,78,216,.16);
 }
 input[type="date"]{font-variant-numeric:tabular-nums}
-select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--acento);outline-offset:1px}
-button{cursor:pointer}
-button:hover{border-color:var(--tenue)}
-.chips{display:flex;gap:6px;flex-wrap:wrap}
+button{cursor:pointer;background:var(--panel)}
+.chips{display:flex;gap:7px;flex-wrap:wrap}
 .chip{
-  border-radius:999px;padding:5px 12px;display:inline-flex;align-items:center;gap:7px;
-  font-size:.88rem;background:transparent;border:1px solid var(--filete);
+  border-radius:999px;padding:7px 13px;display:inline-flex;align-items:center;gap:7px;
+  font-size:.88rem;font-weight:500;background:var(--panel-2);
 }
 .chip .punto{width:9px;height:9px;border-radius:50%;background:var(--tono);flex:none}
 .chip[data-c="GOA"]{--tono:var(--goa)}
 .chip[data-c="G95E5"]{--tono:var(--g95)}
 .chip[data-c="G98E5"]{--tono:var(--g98)}
 .chip[aria-pressed="false"]{color:var(--tenue)}
-.chip[aria-pressed="false"] .punto{opacity:.35}
-.chip[aria-pressed="true"]{border-color:var(--tono)}
-.rangos{display:flex;gap:5px;align-items:flex-end}
-.rangos button{padding:5px 10px;font-size:.85rem}
-.rangos button[aria-pressed="true"]{border-color:var(--tinta);background:var(--tinta);color:var(--papel)}
-.cifras{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0;padding:0;border-bottom:1px solid var(--filete)}
-.cifra{padding:16px 16px 16px 0;border-right:1px solid var(--filete);min-width:0}
-.cifra:last-child{border-right:0;padding-right:0}
-.cifra dt{font-size:.68rem;letter-spacing:.11em;text-transform:uppercase;color:var(--tenue);margin:0 0 5px}
-.cifra dd{margin:0;font-size:1.34rem;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;white-space:nowrap}
-.cifra small{display:block;margin-top:3px;font-size:.76rem;color:var(--tenue);font-variant-numeric:tabular-nums}
-@media (max-width:760px){
-  .cifras{grid-template-columns:1fr 1fr}
-  .cifra{border-right:0;border-bottom:1px solid var(--filete);padding:14px 10px 14px 0}
-  .cifra:nth-child(odd){padding-right:10px}
+.chip[aria-pressed="false"] .punto{opacity:.3}
+.chip[aria-pressed="true"]{border-color:var(--tono);box-shadow:inset 0 0 0 1px var(--tono)}
+.rangos{display:flex;gap:6px;align-items:flex-end}
+.rangos button{padding:7px 12px;font-size:.86rem;border-radius:999px;background:var(--panel-2)}
+.rangos button[aria-pressed="true"]{background:var(--tinta);border-color:var(--tinta);color:var(--panel);font-weight:600}
+/* ---------------------------------------------------------------- cifras */
+.cifras{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0 0 18px;padding:0}
+.cifra{
+  background:var(--panel);border:1px solid var(--borde);border-radius:14px;
+  box-shadow:var(--sombra);padding:14px 16px 15px;min-width:0;
 }
-.bloque{padding-top:30px;margin-top:30px;border-top:1px solid var(--filete)}
-.bloque:first-of-type{border-top:0;margin-top:0;padding-top:26px}
-.nota{font-size:.83rem;color:var(--tenue);margin:3px 0 16px}
+.cifra dt{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--tenue);margin:0 0 7px;font-weight:600}
+.cifra dd{margin:0;font-size:1.42rem;line-height:1.15;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-0.02em;white-space:nowrap}
+.cifra small{display:block;margin-top:4px;font-size:.74rem;color:var(--tenue);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{margin:0 0 16px;font-size:.8rem;line-height:1.5;color:var(--tenue);font-variant-numeric:tabular-nums}
+.estado{margin:0 0 18px;font-size:.85rem;color:var(--tenue);min-height:1.3em}
+.estado[data-malo="true"]{color:var(--rojo)}
+/* ---------------------------------------------------------------- gráficas */
+.bloque{margin-bottom:18px}
+.tarjeta-cabecera{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+.nota{font-size:.83rem;color:var(--tenue);margin:0;font-variant-numeric:tabular-nums}
 .lienzo{position:relative;height:360px}
 .lienzo.alto{height:320px}
-.estado{margin:14px 0 0;font-size:.85rem;color:var(--tenue);min-height:1.35em;font-variant-numeric:tabular-nums}
-.estado[data-malo="true"]{color:#9e3b2b}
-@media (prefers-color-scheme:dark){.estado[data-malo="true"]{color:#d98a76}}
-.acceso{display:grid;grid-template-columns:1fr 1fr;gap:8px 30px}
+#acceso h3{font-size:.95rem;margin:0 0 6px}
+.acceso{display:grid;grid-template-columns:1fr 1fr;gap:10px 34px}
 .acceso > div{min-width:0}
-@media (max-width:760px){.acceso{grid-template-columns:1fr;gap:22px}}
+@media (max-width:820px){.acceso{grid-template-columns:1fr;gap:22px}}
 .acceso p{font-size:.9rem;color:var(--tenue);margin:0 0 8px;overflow-wrap:anywhere}
 pre{
-  margin:8px 0 12px;padding:10px 12px;max-width:100%;
-  white-space:pre-wrap;overflow-wrap:anywhere;
-  background:var(--panel);border:1px solid var(--filete);border-radius:3px;
+  margin:8px 0 12px;padding:12px 14px;max-width:100%;
+  white-space:pre;overflow-x:auto;overscroll-behavior-x:contain;
+  background:var(--panel-2);border:1px solid var(--borde);border-radius:10px;
   font-size:.79rem;line-height:1.55;
 }
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
-.pie{margin:36px 0 0;padding-top:16px;border-top:1px solid var(--filete);font-size:.8rem;line-height:1.7;color:var(--tenue)}
-.pie a{color:inherit}
-@media (max-width:700px){
-  main{padding:32px 18px 56px}
-  h1{font-size:1.72rem;line-height:1.16}
-  .entradilla{font-size:.97rem}
-  .barra{gap:14px;padding:16px 0 18px}
-  .campo{flex:1 1 140px;min-width:0}
+.pie{margin:30px 0 0;font-size:.8rem;line-height:1.7;color:var(--tenue)}
+.pie a{color:inherit;border-bottom-color:var(--borde)}
+/* ---------------------------------------------------------------- móvil */
+@media (max-width:760px){
+  main{padding:0 14px 56px}
+  .cabecera{margin:0 -14px 20px;padding:30px 14px 26px}
+  h1{font-size:1.78rem;line-height:1.12}
+  .entradilla{font-size:.96rem}
+  .destacado{padding:16px 18px}
+  .destacado .valor{font-size:2.1rem}
+  .barra{gap:13px}
+  .campo{flex:1 1 140px}
   .barra > .campo:first-child,.barra > .campo:nth-child(2){flex-basis:100%}
-  .campo > span,.rangos > span{font-size:.64rem}
-  select,input[type="date"],button{width:100%;min-height:40px;font-size:.95rem}
-  .rangos{flex-wrap:wrap}
-  .rangos > div{display:flex;gap:5px;flex-wrap:wrap}
-  .rangos button{width:auto;padding:8px 11px}
-  .chip{min-height:34px;padding:5px 9px;font-size:.85rem;gap:5px}
-  .rangos > span{display:none}
+  select,input[type="date"]{width:100%;min-height:42px;font-size:.95rem}
+  button{min-height:42px;font-size:.95rem}
+  #csv{width:100%}
+  .rangos{flex-wrap:wrap;align-items:stretch}
+  .rangos > div{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+  .barra > .campo:last-child{flex-basis:100%}
+  .rangos button{width:auto;flex:0 0 auto;min-height:38px;padding:7px 12px}
+  .chip{width:auto;flex:0 0 auto;min-height:36px;padding:6px 10px;font-size:.84rem;gap:5px;white-space:nowrap}
   .chips{gap:5px}
+  .cifras{grid-template-columns:1fr 1fr;gap:10px}
   .cifra dd{font-size:1.18rem}
   .lienzo{height:300px}
-  .bloque{padding-top:24px;margin-top:24px}
-  .estado{font-size:.82rem}
+  .tarjeta{padding:16px;border-radius:14px}
+  .tarjeta-cabecera{margin-bottom:12px}
 }
-
 </style>
 </head>
 <body>
 <main>
 
-<header>
-  <p class="antetitulo">Carburantes · España y provincias</p>
-  <h1>Precios de carburante en España</h1>
-  <p class="entradilla">
-    Media diaria del precio de venta al público por provincia, desde 2017.
-    Cada punto es la media de las gasolineras de ese día.
-  </p>
-  <p class="meta" id="meta">
-    <span>Cargando el rango disponible…</span>
-  </p>
+<header class="cabecera">
+  <div class="cabecera-interior">
+    <div>
+      <p class="eyebrow">Carburantes · España</p>
+      <h1>Precio del carburante, día a día</h1>
+      <p class="entradilla">
+        Media diaria de las gasolineras españolas desde 2017. Elige provincia, combustibles y fechas:
+        el enlace guarda lo que tengas puesto.
+      </p>
+    </div>
+    <div class="destacado" id="destacado">
+      <div class="etiqueta"><i class="punto"></i><span id="destacado-etiqueta">Cargando…</span></div>
+      <strong class="valor" id="destacado-valor">—</strong>
+      <div class="pie-cifra" id="destacado-pie"></div>
+    </div>
+  </div>
 </header>
 
-<div class="barra">
-  <label class="campo">
-    <span>Provincia</span>
-    <select id="provincia"><option value="">España entera</option></select>
-  </label>
-  <div class="campo">
-    <span>Combustibles</span>
-    <div class="chips" id="combustibles" role="group" aria-label="Combustibles">
-      <button type="button" class="chip" data-c="GOA" aria-pressed="true"><i class="punto"></i>Gasóleo A</button>
-      <button type="button" class="chip" data-c="G95E5" aria-pressed="true"><i class="punto"></i>Gasolina 95</button>
-      <button type="button" class="chip" data-c="G98E5" aria-pressed="true"><i class="punto"></i>Gasolina 98</button>
+<section class="tarjeta barra-tarjeta">
+  <div class="barra">
+    <label class="campo">
+      <span>Provincia</span>
+      <select id="provincia"><option value="">España entera</option></select>
+    </label>
+    <div class="campo">
+      <span>Combustibles</span>
+      <div class="chips" id="combustibles" role="group" aria-label="Combustibles">
+        <button type="button" class="chip" data-c="GOA" aria-pressed="true"><i class="punto"></i>Gasóleo A</button>
+        <button type="button" class="chip" data-c="G95E5" aria-pressed="true"><i class="punto"></i>Gasolina 95</button>
+        <button type="button" class="chip" data-c="G98E5" aria-pressed="true"><i class="punto"></i>Gasolina 98</button>
+      </div>
+    </div>
+    <label class="campo"><span>Desde</span><input type="date" id="desde"></label>
+    <label class="campo"><span>Hasta</span><input type="date" id="hasta"></label>
+    <div class="campo rangos" role="group" aria-label="Periodos rápidos">
+      <span>Periodo</span>
+      <div class="rangos">
+        <button type="button" data-dias="30">1 mes</button>
+        <button type="button" data-dias="182">6 meses</button>
+        <button type="button" data-dias="365">1 año</button>
+        <button type="button" data-todo="1">Todo</button>
+      </div>
+    </div>
+    <div class="campo">
+      <span>&nbsp;</span>
+      <button type="button" id="csv">Descargar CSV</button>
     </div>
   </div>
-  <label class="campo"><span>Desde</span><input type="date" id="desde"></label>
-  <label class="campo"><span>Hasta</span><input type="date" id="hasta"></label>
-  <div class="campo rangos" role="group" aria-label="Periodos rápidos">
-    <span>Periodo</span>
-    <div class="rangos">
-      <button type="button" data-dias="30">1 mes</button>
-      <button type="button" data-dias="182">6 meses</button>
-      <button type="button" data-dias="365">1 año</button>
-      <button type="button" data-todo="1">Todo</button>
-    </div>
-  </div>
-  <div class="campo">
-    <span>&nbsp;</span>
-    <button type="button" id="csv" title="Descargar la serie visible">Descargar CSV</button>
-  </div>
-</div>
+</section>
 
+<p class="meta" id="meta" hidden></p>
 <dl class="cifras" id="cifras" aria-live="polite"></dl>
 <p class="estado" id="estado" role="status"></p>
 
-<section class="bloque">
-  <h2>Evolución del precio medio</h2>
-  <p class="nota" id="nota-linea">Media diaria de las gasolineras de la zona elegida.</p>
+<section class="bloque tarjeta">
+  <div class="tarjeta-cabecera">
+    <h2>Evolución del precio medio</h2>
+    <p class="nota" id="nota-linea">Media diaria de las gasolineras de la zona elegida.</p>
+  </div>
   <div class="lienzo"><canvas id="linea" aria-label="Gráfico de evolución del precio medio" role="img"></canvas></div>
 </section>
 
-<section class="bloque">
-  <h2>Comparativa entre provincias</h2>
-  <p class="nota" id="nota-barras">Media del periodo elegido, de la más barata a la más cara.</p>
+<section class="bloque tarjeta">
+  <div class="tarjeta-cabecera">
+    <h2>Comparativa entre provincias</h2>
+    <p class="nota" id="nota-barras">Media del periodo elegido, de la más barata a la más cara.</p>
+  </div>
   <div class="lienzo alto" id="caja-barras"><canvas id="barras" aria-label="Gráfico de comparativa por provincia" role="img"></canvas></div>
 </section>
 
-<section class="bloque">
-  <h2>Cómo usar estos datos</h2>
+<section class="bloque tarjeta" id="acceso">
+  <div class="tarjeta-cabecera"><h2>Cómo usar estos datos</h2></div>
   <div class="acceso">
     <div>
       <h3>En el terminal: <code>carburantes</code></h3>
@@ -200,6 +263,12 @@ cd carburantes-cli
 ./carburantes precio --provincia Madrid --limite 5
 ./carburantes serie --provincia Madrid --producto GOA</pre>
       <p><a href="https://github.com/paoloacx/carburantes-cli">github.com/paoloacx/carburantes-cli</a> — instrucciones en el README.</p>
+      <h3 style="margin-top:20px">O por HTTP, sin claves</h3>
+      <p>Cuatro endpoints de solo lectura, con los mismos datos que ves aquí:
+      <a href="/api/rango"><code>/api/rango</code></a>,
+      <a href="/api/evolucion?combustible=GOA"><code>/api/evolucion</code></a>,
+      <a href="/api/comparativa?combustible=GOA"><code>/api/comparativa</code></a> y
+      <a href="/api/estado"><code>/api/estado</code></a>.</p>
     </div>
     <div>
       <h3>Desde un asistente: servidor MCP</h3>
@@ -211,11 +280,7 @@ cd carburantes-cli
     }
   }
 }</pre>
-      <p>Para gráficas y tablas propias, cuatro endpoints de solo lectura:
-      <a href="/api/rango"><code>/api/rango</code></a>,
-      <a href="/api/evolucion?combustible=GOA"><code>/api/evolucion</code></a>,
-      <a href="/api/comparativa?combustible=GOA"><code>/api/comparativa</code></a> y
-      <a href="/api/estado"><code>/api/estado</code></a>.</p>
+      <p>Las herramientas son cuatro: precio actual por provincia y municipio, las gasolineras más baratas, la ficha de una estación y el histórico, con los mismos límites que el CLI.</p>
     </div>
   </div>
 </section>
@@ -250,6 +315,12 @@ function tono(nombre) {
 function colorDe(combustible) {
   return combustible === "GOA" ? tono("goa") : combustible === "G95E5" ? tono("g95") : tono("g98");
 }
+function conAlfa(color, alfa) {
+  var limpio = color.replace("#", "");
+  if (limpio.length !== 6) return color;
+  var r = parseInt(limpio.slice(0, 2), 16), g = parseInt(limpio.slice(2, 4), 16), b = parseInt(limpio.slice(4, 6), 16);
+  return "rgba(" + r + "," + g + "," + b + "," + alfa + ")";
+}
 function dinero(valor) {
   return (Math.round(valor * 1000) / 1000).toLocaleString("es-ES", {
     minimumFractionDigits: 3, maximumFractionDigits: 3
@@ -282,6 +353,61 @@ function marcados() {
   for (var i = 0; i < botones.length; i++) salida.push(botones[i].dataset.c);
   return salida;
 }
+function etiquetaEje(iso, largo) {
+  var partes = iso.split("-");
+  var fecha = new Date(Date.UTC(Number(partes[0]), Number(partes[1]) - 1, Number(partes[2])));
+  if (largo) {
+    return fecha.toLocaleDateString("es-ES", { month: "short", year: "2-digit", timeZone: "UTC" });
+  }
+  return fecha.toLocaleDateString("es-ES", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+function capitalizar(texto) {
+  return texto.toLowerCase().replace(/(^|\\s|\\/|-)\\S/g, function (letra) { return letra.toUpperCase(); });
+}
+function nombreProvincia(nombre) {
+  var texto = String(nombre).trim();
+  var parentesis = texto.match(/^([^(]+?)\\s*\\(([^)]+)\\)$/);
+  if (parentesis) texto = parentesis[2] + " " + parentesis[1];
+  return capitalizar(texto).replace(/\\bDe\\b/g, "de");
+}
+
+// ---------------------------------------------------------------- portada
+function pintaDestacado(lista) {
+  var etiqueta = document.getElementById("destacado-etiqueta");
+  var valor = document.getElementById("destacado-valor");
+  var pie = document.getElementById("destacado-pie");
+  if (!lista || !lista.filas.length) {
+    etiqueta.textContent = "Sin datos en este rango";
+    valor.textContent = "—";
+    pie.textContent = "";
+    return;
+  }
+  var filas = lista.filas;
+  var ultimo = filas[filas.length - 1];
+  var primero = filas[0];
+  var cambio = ultimo.medio - primero.medio;
+  etiqueta.textContent = NOMBRES[lista.consulta.combustible] + " · último dato";
+  valor.innerHTML = "";
+  valor.appendChild(document.createTextNode(dinero(ultimo.medio)));
+  var sufijo = document.createElement("small");
+  sufijo.textContent = "por litro";
+  valor.appendChild(sufijo);
+  pie.innerHTML = "";
+  if (filas.length > 1) {
+    var chip = document.createElement("span");
+    var plano = Math.abs(cambio) < 0.0005;
+    chip.className = "delta" + (plano ? " plano" : cambio > 0 ? " sube" : "");
+    chip.textContent = (plano ? "sin cambios" : (cambio > 0 ? "▲ +" : "▼ −") + dinero(Math.abs(cambio)).replace(" €", "") + " €");
+    chip.title = "Variación entre el primer y el último dato del periodo";
+    pie.appendChild(chip);
+    var dias = document.createElement("span");
+    dias.textContent = "en " + filas.length + " días";
+    pie.appendChild(dias);
+  }
+  var cuando = document.createElement("span");
+  cuando.textContent = fechaCorta(ultimo.fecha);
+  pie.appendChild(cuando);
+}
 
 // ---------------------------------------------------------------- cifras
 function pintaCifras(lista) {
@@ -301,22 +427,22 @@ function pintaCifras(lista) {
   var media = suma / filas.length;
   var cambio = ultimo.medio - primero.medio;
   var signo = cambio > 0 ? "+" : cambio < 0 ? "−" : "±";
-  var cifrasTexto = [
+  var datos = [
     ["Último dato", dinero(ultimo.medio), fechaCorta(ultimo.fecha)],
     ["Media del periodo", dinero(media), filas.length + (filas.length === 1 ? " día" : " días")],
     ["Mínimo", dinero(minimo.medio), fechaCorta(minimo.fecha)],
     ["Máximo", dinero(maximo.medio), fechaCorta(maximo.fecha)],
     ["Variación", signo + dinero(Math.abs(cambio)), primero.fecha === ultimo.fecha ? "—" : "desde " + fechaCorta(primero.fecha)]
   ];
-  for (var j = 0; j < cifrasTexto.length; j++) {
+  for (var j = 0; j < datos.length; j++) {
     var caja = document.createElement("div");
     caja.className = "cifra";
     var dt = document.createElement("dt");
-    dt.textContent = cifrasTexto[j][0];
+    dt.textContent = datos[j][0];
     var dd = document.createElement("dd");
-    dd.textContent = cifrasTexto[j][1];
+    dd.textContent = datos[j][1];
     var pequeño = document.createElement("small");
-    pequeño.textContent = cifrasTexto[j][2];
+    pequeño.textContent = datos[j][2];
     dd.appendChild(pequeño);
     caja.appendChild(dt);
     caja.appendChild(dd);
@@ -331,119 +457,153 @@ function pintaLinea(listas) {
     lista.filas.forEach(function (f) { fechas[f.fecha] = true; });
   });
   var etiquetas = Object.keys(fechas).sort();
+  var lienzo = document.getElementById("linea");
+  var contexto = lienzo.getContext("2d");
+  var alto = lienzo.parentNode.clientHeight || 360;
   var conjuntos = listas.map(function (lista) {
     var porFecha = {};
     lista.filas.forEach(function (f) { porFecha[f.fecha] = f; });
     var color = colorDe(lista.consulta.combustible);
+    var degradado = null;
+    if (listas.length === 1 && contexto) {
+      degradado = contexto.createLinearGradient(0, 0, 0, alto);
+      degradado.addColorStop(0, conAlfa(color, 0.22));
+      degradado.addColorStop(1, conAlfa(color, 0.01));
+    }
     return {
       label: NOMBRES[lista.consulta.combustible] || lista.consulta.combustible,
       data: etiquetas.map(function (f) { return porFecha[f] ? porFecha[f].medio : null; }),
       borderColor: color,
-      backgroundColor: color,
-      borderWidth: 1.7,
+      backgroundColor: degradado || color,
+      fill: Boolean(degradado),
+      borderWidth: 2.2,
       pointRadius: 0,
-      pointHoverRadius: 3.5,
+      pointHoverRadius: 4,
       pointHoverBorderWidth: 0,
-      tension: 0.15,
+      tension: 0.25,
       spanGaps: true
     };
   });
   var tinta = tono("tinta");
   var tenue = tono("tenue");
-  var filete = tono("filete");
-  var opciones = {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: false,
-    interaction: { mode: "index", intersect: false },
-    plugins: {
-      legend: {
-        align: "start",
-        labels: { usePointStyle: true, pointStyle: "line", boxWidth: 18, boxHeight: 2, color: tinta, padding: 16, font: { size: 12 } }
-      },
-      tooltip: {
-        backgroundColor: tinta,
-        padding: 10,
-        displayColors: true,
-        boxPadding: 4,
-        callbacks: {
-          title: function (items) { return fechaCorta(etiquetas[items[0].dataIndex]); },
-          label: function (c) {
-            if (c.parsed.y === null) return c.dataset.label + ": sin datos";
-            return c.dataset.label + ": " + dinero(c.parsed.y);
+  var borde = tono("borde");
+  var largo = etiquetas.length > 1 &&
+    (new Date(etiquetas[etiquetas.length - 1]) - new Date(etiquetas[0])) > 320 * 86400000;
+  if (grafica) grafica.destroy();
+  grafica = new Chart(lienzo, {
+    type: "line",
+    data: { labels: etiquetas, datasets: conjuntos },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: {
+          align: "start",
+          labels: {
+            usePointStyle: true, pointStyle: "circle", boxWidth: 9, boxHeight: 9,
+            color: tinta, padding: 18, font: { size: 12.5 }
+          }
+        },
+        tooltip: {
+          backgroundColor: tinta, padding: 11, cornerRadius: 8, displayColors: true, boxPadding: 5,
+          callbacks: {
+            title: function (items) { return fechaCorta(etiquetas[items[0].dataIndex]); },
+            label: function (c) {
+              return " " + c.dataset.label + ": " + (c.parsed.y === null ? "sin datos" : dinero(c.parsed.y));
+            }
           }
         }
-      }
-    },
-    scales: {
-      x: {
-        ticks: { maxTicksLimit: 7, color: tenue, maxRotation: 0, font: { size: 11 } },
-        grid: { display: false },
-        border: { color: filete }
       },
-      y: {
-        ticks: { color: tenue, font: { size: 11 }, callback: function (v) { return v.toFixed(2) + " €"; } },
-        grid: { color: filete, drawTicks: false },
-        border: { display: false }
+      scales: {
+        x: {
+          ticks: {
+            maxTicksLimit: 7, color: tenue, maxRotation: 0, autoSkip: true,
+            font: { size: window.innerWidth < 700 ? 10 : 11 },
+            callback: function (valor) {
+              var iso = typeof valor === "string" ? valor : etiquetas[valor];
+              if (!iso) return "";
+              return etiquetaEje(iso, largo);
+            }
+          },
+          grid: { display: false },
+          border: { color: borde }
+        },
+        y: {
+          ticks: { color: tenue, font: { size: 11 }, callback: function (v) { return v.toFixed(2) + " €"; } },
+          grid: { color: borde, drawTicks: false },
+          border: { display: false }
+        }
       }
     }
-  };
-  if (grafica) grafica.destroy();
-  grafica = new Chart(document.getElementById("linea"), {
-    type: "line", data: { labels: etiquetas, datasets: conjuntos }, options: opciones
   });
 }
+
+var etiquetasBarras = {
+  id: "etiquetasBarras",
+  afterDatasetsDraw: function (chart) {
+    var meta = chart.getDatasetMeta(0);
+    var ctx = chart.ctx;
+    ctx.save();
+    ctx.font = "600 10.5px -apple-system, 'Segoe UI', Roboto, sans-serif";
+    ctx.fillStyle = tono("tenue");
+    ctx.textBaseline = "middle";
+    meta.data.forEach(function (barra, indice) {
+      var valor = chart.data.datasets[0].data[indice];
+      if (valor === null || valor === undefined) return;
+      ctx.fillText(valor.toFixed(3).replace(".", ",") + " €", barra.x + 6, barra.y);
+    });
+    ctx.restore();
+  }
+};
 
 function pintaBarras(datos) {
   var filas = datos.filas.slice();
   var elegida = selProvincia.value;
   var color = colorDe(datos.consulta.combustible);
-  var fondo = getComputedStyle(document.documentElement).getPropertyValue("--filete").trim();
-  var etiquetas = filas.map(function (f) { return f.nombre.toLowerCase().replace(/(^|\\s)\\S/g, function (l) { return l.toUpperCase(); }); });
+  var apagado = tono("borde");
+  var etiquetas = filas.map(function (f) { return nombreProvincia(f.nombre); });
   var valores = filas.map(function (f) { return f.medio; });
-  var colores = filas.map(function (f) { return elegida && f.codigo !== elegida ? fondo : color; });
-  var altoBarra = window.innerWidth < 700 ? 12 : 15;
-  cajaBarras.style.height = Math.max(260, filas.length * altoBarra + 30) + "px";
+  var colores = filas.map(function (f) { return elegida && f.codigo !== elegida ? apagado : color; });
+  var altoBarra = window.innerWidth < 700 ? 13 : 16;
+  cajaBarras.style.height = Math.max(260, filas.length * altoBarra + 34) + "px";
   var tenue = tono("tenue");
-  var filete = tono("filete");
+  var borde = tono("borde");
   var tinta = tono("tinta");
-  var opciones = {
-    indexAxis: "y",
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: false,
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        backgroundColor: tinta,
-        padding: 10,
-        callbacks: {
-          title: function (items) { return datos.filas[items[0].dataIndex].nombre; },
-          label: function (c) {
-            var fila = datos.filas[c.dataIndex];
-            return [dinero(fila.medio), "mín " + dinero(fila.minimo) + " · máx " + dinero(fila.maximo)];
-          }
-        }
-      }
-    },
-    scales: {
-      x: {
-        ticks: { color: tenue, font: { size: 11 }, callback: function (v) { return v.toFixed(2) + " €"; } },
-        grid: { color: filete, drawTicks: false },
-        border: { display: false }
-      },
-      y: {
-        ticks: { color: tenue, font: { size: window.innerWidth < 700 ? 9 : 10.5 }, autoSkip: false },
-        grid: { display: false },
-        border: { color: filete }
-      }
-    }
-  };
   if (barras) barras.destroy();
   barras = new Chart(document.getElementById("barras"), {
     type: "bar",
-    data: { labels: etiquetas, datasets: [{ data: valores, backgroundColor: colores, borderWidth: 0, barPercentage: 0.72 }] },
-    options: opciones
+    data: { labels: etiquetas, datasets: [{ data: valores, backgroundColor: colores, borderWidth: 0, barPercentage: 0.7 }] },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      layout: { padding: { right: 58 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: tinta, padding: 11, cornerRadius: 8,
+          callbacks: {
+            title: function (items) { return nombreProvincia(datos.filas[items[0].dataIndex].nombre); },
+            label: function (c) {
+              var fila = datos.filas[c.dataIndex];
+              return [" " + dinero(fila.medio), " mín " + dinero(fila.minimo) + " · máx " + dinero(fila.maximo)];
+            }
+          }
+        }
+      },
+      scales: {
+        x: { display: false, grid: { display: false }, border: { display: false } },
+        y: {
+          ticks: { color: tenue, font: { size: window.innerWidth < 700 ? 9.5 : 10.5 }, autoSkip: false },
+          grid: { display: false },
+          border: { color: borde }
+        }
+      }
+    },
+    plugins: [etiquetasBarras]
   });
 }
 
@@ -463,14 +623,15 @@ function dibujar() {
   Promise.all(elegidos.map(consulta)).then(function (listas) {
     series = listas;
     var puntos = listas.reduce(function (total, l) { return total + l.filas.length; }, 0);
+    pintaDestacado(listas[0]);
     pintaCifras(listas[0]);
     pintaLinea(listas);
     var zona = selProvincia.value
       ? selProvincia.options[selProvincia.selectedIndex].text
       : "España entera (todas las gasolineras juntas)";
     var nombre = NOMBRES[listas[0].consulta.combustible];
-    document.getElementById("nota-linea").textContent = "Media diaria · " + zona + " · " + fechaCorta(listas[0].consulta.desde) + " a " + fechaCorta(listas[0].consulta.hasta);
-    document.getElementById("nota-barras").textContent = "Media del periodo por provincia · " + nombre + " · " + fechaCorta(listas[0].consulta.desde) + " a " + fechaCorta(listas[0].consulta.hasta) + ". Pasa el ratón por una barra para ver mínimo y máximo.";
+    document.getElementById("nota-linea").textContent = zona + " · " + fechaCorta(listas[0].consulta.desde) + " a " + fechaCorta(listas[0].consulta.hasta);
+    document.getElementById("nota-barras").textContent = nombre + " · media del periodo por provincia, de la más barata a la más cara";
     aviso(puntos ? "" : "No hay datos en este rango.", !puntos);
     var parametros = "?combustible=" + elegidos[0] + "&desde=" + desde.value + "&hasta=" + hasta.value;
     return pide("/api/comparativa" + parametros).then(pintaBarras);
@@ -576,29 +737,17 @@ pide("/api/rango").then(function (datos) {
   datos.provincias.forEach(function (p) {
     var opcion = document.createElement("option");
     opcion.value = p.codigo;
-    opcion.textContent = p.nombre.toLowerCase().replace(/(^|\\s)\\S/g, function (l) { return l.toUpperCase(); });
+    opcion.textContent = nombreProvincia(p.nombre);
     selProvincia.appendChild(opcion);
   });
+  if (pedido.provincia) selProvincia.value = pedido.provincia;
   var dias = Math.round((new Date(new Date().toISOString().slice(0, 10)) - new Date(rango.hasta)) / 86400000);
   var meta = document.getElementById("meta");
-  meta.innerHTML = "";
-  var piezas = [
-    ["<b>" + datos.filas.toLocaleString("es-ES") + "</b> filas de precio"],
-    ["Historia del <b>" + fechaCorta(rango.desde) + "</b> al <b>" + fechaCorta(rango.hasta) + "</b>"],
-    ["Fuente: Ministerio para la Transición Ecológica"]
-  ];
-  piezas.forEach(function (pieza) {
-    var span = document.createElement("span");
-    span.innerHTML = pieza[0];
-    meta.appendChild(span);
-  });
-  if (dias > 2) {
-    var nota = document.createElement("span");
-    nota.className = "aviso-cns";
-    nota.textContent = "El Ministerio aún no ha publicado los días siguientes.";
-    meta.appendChild(nota);
-  }
-  if (pedido.provincia) selProvincia.value = pedido.provincia;
+  meta.hidden = false;
+  var texto = datos.filas.toLocaleString("es-ES") + " filas de precio · del " + fechaCorta(rango.desde) + " al " + fechaCorta(rango.hasta) +
+    " · fuente: Ministerio para la Transición Ecológica";
+  if (dias > 2) texto += " · el Ministerio aún no ha publicado los días siguientes";
+  meta.textContent = texto;
   desde.min = rango.desde;
   desde.max = rango.hasta;
   hasta.min = rango.desde;
