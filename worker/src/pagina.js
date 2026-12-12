@@ -94,16 +94,39 @@ button:hover{border-color:var(--tenue)}
 .estado[data-malo="true"]{color:#9e3b2b}
 @media (prefers-color-scheme:dark){.estado[data-malo="true"]{color:#d98a76}}
 .acceso{display:grid;grid-template-columns:1fr 1fr;gap:8px 30px}
-@media (max-width:760px){.acceso{grid-template-columns:1fr}}
-.acceso p{font-size:.9rem;color:var(--tenue);margin:0 0 8px}
+.acceso > div{min-width:0}
+@media (max-width:760px){.acceso{grid-template-columns:1fr;gap:22px}}
+.acceso p{font-size:.9rem;color:var(--tenue);margin:0 0 8px;overflow-wrap:anywhere}
 pre{
-  margin:8px 0 12px;padding:10px 12px;overflow-x:auto;
+  margin:8px 0 12px;padding:10px 12px;max-width:100%;
+  white-space:pre-wrap;overflow-wrap:anywhere;
   background:var(--panel);border:1px solid var(--filete);border-radius:3px;
   font-size:.79rem;line-height:1.55;
 }
-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
 .pie{margin:36px 0 0;padding-top:16px;border-top:1px solid var(--filete);font-size:.8rem;line-height:1.7;color:var(--tenue)}
 .pie a{color:inherit}
+@media (max-width:700px){
+  main{padding:32px 18px 56px}
+  h1{font-size:1.72rem;line-height:1.16}
+  .entradilla{font-size:.97rem}
+  .barra{gap:14px;padding:16px 0 18px}
+  .campo{flex:1 1 140px;min-width:0}
+  .barra > .campo:first-child,.barra > .campo:nth-child(2){flex-basis:100%}
+  .campo > span,.rangos > span{font-size:.64rem}
+  select,input[type="date"],button{width:100%;min-height:40px;font-size:.95rem}
+  .rangos{flex-wrap:wrap}
+  .rangos > div{display:flex;gap:5px;flex-wrap:wrap}
+  .rangos button{width:auto;padding:8px 11px}
+  .chip{min-height:34px;padding:5px 9px;font-size:.85rem;gap:5px}
+  .rangos > span{display:none}
+  .chips{gap:5px}
+  .cifra dd{font-size:1.18rem}
+  .lienzo{height:300px}
+  .bloque{padding-top:24px;margin-top:24px}
+  .estado{font-size:.82rem}
+}
+
 </style>
 </head>
 <body>
@@ -114,7 +137,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   <h1>Precios de carburante en España</h1>
   <p class="entradilla">
     Media diaria del precio de venta al público por provincia, desde 2017.
-    Cada punto es la media de las gasolineras de ese día; en España entera pesa por número de estaciones.
+    Cada punto es la media de las gasolineras de ese día.
   </p>
   <p class="meta" id="meta">
     <span>Cargando el rango disponible…</span>
@@ -199,7 +222,9 @@ cd carburantes-cli
 
 <p class="pie">
   Fuente: <a href="https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/">servicio REST de precios de carburantes</a>
-  del Ministerio para la Transición Ecológica y el Reto Demográfico. La comparativa agrupa por meses completos, así que un rango que empieza a mitad de mes se lleva el mes entero.
+  del Ministerio para la Transición Ecológica y el Reto Demográfico.
+  Al elegir España entera no se promedian las 52 provincias: se cuentan todas las gasolineras juntas, así que una provincia con muchas estaciones pesa más en la media del día.
+  La comparativa agrupa por meses completos, así que un rango que empieza a mitad de mes se lleva el mes entero.
   <br>Historia diaria en Cloudflare D1, cargada con <code>carburantes</code>.
 </p>
 
@@ -408,7 +433,7 @@ function pintaBarras(datos) {
         border: { display: false }
       },
       y: {
-        ticks: { color: tenue, font: { size: 10.5 }, autoSkip: false },
+        ticks: { color: tenue, font: { size: window.innerWidth < 700 ? 9 : 10.5 }, autoSkip: false },
         grid: { display: false },
         border: { color: filete }
       }
@@ -440,7 +465,9 @@ function dibujar() {
     var puntos = listas.reduce(function (total, l) { return total + l.filas.length; }, 0);
     pintaCifras(listas[0]);
     pintaLinea(listas);
-    var zona = selProvincia.value ? selProvincia.options[selProvincia.selectedIndex].text : "España entera";
+    var zona = selProvincia.value
+      ? selProvincia.options[selProvincia.selectedIndex].text
+      : "España entera (todas las gasolineras juntas)";
     var nombre = NOMBRES[listas[0].consulta.combustible];
     document.getElementById("nota-linea").textContent = "Media diaria · " + zona + " · " + fechaCorta(listas[0].consulta.desde) + " a " + fechaCorta(listas[0].consulta.hasta);
     document.getElementById("nota-barras").textContent = "Media del periodo por provincia · " + nombre + " · " + fechaCorta(listas[0].consulta.desde) + " a " + fechaCorta(listas[0].consulta.hasta) + ". Pasa el ratón por una barra para ver mínimo y máximo.";
@@ -507,8 +534,8 @@ function guardaUrl() {
 }
 function leeUrl() {
   var parametros = new URLSearchParams(location.search);
-  var provincia = parametros.get("p");
-  if (provincia && /^\\d{2}$/.test(provincia)) selProvincia.value = provincia;
+  var provincia = parametros.get("p") || "";
+  if (!/^\\d{2}$/.test(provincia)) provincia = "";
   var combustibles = parametros.get("c");
   if (combustibles) {
     var lista = combustibles.split(",").filter(function (c) { return NOMBRES[c]; });
@@ -519,7 +546,7 @@ function leeUrl() {
       }
     }
   }
-  return { desde: parametros.get("d"), hasta: parametros.get("h") };
+  return { desde: parametros.get("d"), hasta: parametros.get("h"), provincia: provincia };
 }
 
 // ---------------------------------------------------------------- arranque
@@ -556,7 +583,7 @@ pide("/api/rango").then(function (datos) {
   var meta = document.getElementById("meta");
   meta.innerHTML = "";
   var piezas = [
-    ["<b>" + datos.filas.toLocaleString("es-ES") + "</b> días de precio"],
+    ["<b>" + datos.filas.toLocaleString("es-ES") + "</b> filas de precio"],
     ["Historia del <b>" + fechaCorta(rango.desde) + "</b> al <b>" + fechaCorta(rango.hasta) + "</b>"],
     ["Fuente: Ministerio para la Transición Ecológica"]
   ];
@@ -571,6 +598,7 @@ pide("/api/rango").then(function (datos) {
     nota.textContent = "El Ministerio aún no ha publicado los días siguientes.";
     meta.appendChild(nota);
   }
+  if (pedido.provincia) selProvincia.value = pedido.provincia;
   desde.min = rango.desde;
   desde.max = rango.hasta;
   hasta.min = rango.desde;
