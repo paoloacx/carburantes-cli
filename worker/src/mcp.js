@@ -343,9 +343,8 @@ export const HERRAMIENTAS = [
   {
     name: "historico",
     description:
-      "Historia diaria ya cargada (desde julio de 2021): evolución de un combustible o " +
-      "comparativa " +
-      "entre provincias. No consulta al Ministerio.",
+      "Serie histórica desde 2017: evolución del precio medio de un combustible o " +
+      "comparativa entre provincias. No consulta al Ministerio.",
     inputSchema: {
       type: "object",
       properties: {

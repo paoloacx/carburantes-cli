@@ -318,11 +318,9 @@ cd carburantes-cli
 </section>
 
 <p class="pie">
-  Fuente: <a href="https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/">servicio REST de precios de carburantes</a>
+  Fuente: <a href="https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/">precios de carburantes</a>
   del Ministerio para la Transición Ecológica y el Reto Demográfico.
-  Al elegir España entera no se promedian las 52 provincias: se cuentan todas las gasolineras juntas, así que una provincia con muchas estaciones pesa más en la media del día.
-  La comparativa agrupa por meses completos, así que un rango que empieza a mitad de mes se lleva el mes entero.
-  <br>Historia diaria en Cloudflare D1, cargada con <code>carburantes</code>.
+  <br>En «España entera» la media cuenta todas las gasolineras juntas, no la media de las provincias. La comparativa va por meses completos.
 </p>
 
 </main>
@@ -842,7 +840,7 @@ pide("/api/rango").then(function (datos) {
   var dias = Math.round((new Date(new Date().toISOString().slice(0, 10)) - new Date(rango.hasta)) / 86400000);
   var meta = document.getElementById("meta");
   meta.hidden = false;
-  var texto = datos.filas.toLocaleString("es-ES") + " filas de precio · del " + fechaCorta(rango.desde) + " al " + fechaCorta(rango.hasta) +
+  var texto = datos.filas.toLocaleString("es-ES") + " precios diarios · del " + fechaCorta(rango.desde) + " al " + fechaCorta(rango.hasta) +
     " · fuente: Ministerio para la Transición Ecológica";
   if (dias > 2) texto += " · el Ministerio aún no ha publicado los días siguientes";
   meta.textContent = texto;

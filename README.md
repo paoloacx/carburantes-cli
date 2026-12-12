@@ -342,7 +342,7 @@ herramientas:
 | `precio_actual` | precios vigentes de un combustible, de barato a caro (20 como máximo) |
 | `gasolineras_mas_baratas` | las más baratas, ya ordenadas (5 por defecto) |
 | `detalle_gasolinera` | la ficha de una estación por su IDEESS y sus últimos días de precio |
-| `historico` | la serie diaria de D1: evolución por combustible o comparativa entre provincias |
+| `historico` | la serie diaria guardada (desde 2017): evolución por combustible o comparativa entre provincias |
 
 ### MCP remoto: una URL
 
@@ -370,7 +370,7 @@ Lo que hay dentro y lo que no:
 - **20 resultados** como máximo por consulta; si se piden más, error claro.
 - Sin `provincia` no hay precios al día: la herramienta remite a la web, que sí
   tiene todas las provincias, y a `historico`, que devuelve la serie nacional.
-- `historico` sale de la base de datos (desde julio de 2021); los precios al
+- `historico` sale de la serie guardada (desde 2017); los precios al
   día, del Ministerio.
 - `detalle_gasolinera` admite hasta 7 días de histórico de esa estación.
 
