@@ -16,6 +16,7 @@ export const PAGINA = `<!doctype html>
   --verde:#0b7a5a; --rojo:#b42318;
   --goa:#2563eb; --g95:#dc2626; --g98:#0f9d58;
   --sombra:0 1px 2px rgba(11,18,32,.06), 0 14px 30px -18px rgba(11,18,32,.35);
+  --app-fondo:#fff8ee; --app-borde:#f0d9b8;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-tema="claro"]){
@@ -25,6 +26,7 @@ export const PAGINA = `<!doctype html>
     --verde:#4ade80; --rojo:#f87171;
     --goa:#7aa2ff; --g95:#ff8f8f; --g98:#5fd68a;
     --sombra:0 1px 2px rgba(0,0,0,.4), 0 18px 36px -22px rgba(0,0,0,.9);
+    --app-fondo:#1b1510; --app-borde:#3a2b1c;
   }
 }
 :root[data-tema="oscuro"]{
@@ -34,6 +36,7 @@ export const PAGINA = `<!doctype html>
   --verde:#4ade80; --rojo:#f87171;
   --goa:#7aa2ff; --g95:#ff8f8f; --g98:#5fd68a;
   --sombra:0 1px 2px rgba(0,0,0,.4), 0 18px 36px -22px rgba(0,0,0,.9);
+  --app-fondo:#1b1510; --app-borde:#3a2b1c;
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -179,6 +182,21 @@ pre{
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
 .pie{margin:30px 0 0;font-size:.8rem;line-height:1.7;color:var(--tenue)}
 .pie a{color:inherit;border-bottom-color:var(--borde)}
+/* ---------------------------------------------------------------- banner app */
+.app{
+  display:flex;flex-wrap:wrap;align-items:center;gap:16px 22px;
+  padding:14px 18px;margin-bottom:16px;
+  background:var(--app-fondo);border:1px solid var(--app-borde);border-radius:16px;
+  box-shadow:var(--sombra);
+}
+.app-icono{width:48px;height:48px;border-radius:11px;flex:0 0 auto}
+.app-texto{flex:1 1 280px;min-width:0}
+.app-texto h2{font-size:1.06rem;margin:0 0 2px}
+.app-texto p{margin:0;font-size:.86rem;line-height:1.5;color:var(--tenue)}
+.app-badges{display:flex;flex-wrap:wrap;align-items:center;gap:10px;flex:0 0 auto}
+.app-badges a{display:block;border-bottom:0;line-height:0}
+.app-badges a:focus-visible{outline:2px solid var(--acento);outline-offset:3px;border-radius:8px}
+.app-badges img{height:36px;width:auto;display:block;border-radius:7px}
 /* ---------------------------------------------------------------- móvil */
 @media (max-width:760px){
   main{padding:0 14px 56px}
@@ -231,6 +249,22 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
     </div>
   </div>
 </header>
+
+<section class="app" aria-labelledby="app-titulo">
+  <img class="app-icono" src="data:image/webp;base64,UklGRkoFAABXRUJQVlA4WAoAAAAQAAAAPwAAPwAAQUxQSMoAAAABgBzbtqrofJlCDu6E4FFBHBSxaAQUabiN9f572u109bArIhi2bRsmitvuA2sn4JUgAhr96cqdP4D7atpvAFGA94RAb3zhj3IZ94Dwg6SHJC3xnxpPjOQwjfBdCgua8Ycx46KA8E0yZz4o4MFzBiGCKLV8jWaXqSiIMXqNakeI0XyNbpsI5jTdGOdB9eYU4rfqQHmTxsGUiXISTnfUfnBHOa7Pvw/8/b1J3xv1vVXfm/W9Xe8Nem/Re5Pe2+TeKPdWuTf/Cm+X/zcAVlA4IFoEAABwFQCdASpAAEAAPmEoj0UkIqEWDVcwQAYEtgBOmUI689V/Jz2E6m/Y/wBwmJTezrmA+CnqZ/OvotebB6yvMZ5vn6Z+1X/AekB1Lnogfpn6ZfsoTMwa/vdl14dDmHVv/6kyisQrzXy4V1nW+eBw6f97yddrElIYet9I44FUuf6lvQxg5cHVgelQJSs4ee42xw2pq466Nd33cjGSBWtF0aRCPFaXgTWcWTrESxxcaqv5Y0YuWAAA/v8egSe5xQdO4FaBnRx6V0Q8DA+puYFRUnGW5qPSdp+CfTXN/x3zw/H47PyzV+bpDZYGJGVs7KU22kwr+1Lqrvym68GgSQZHFshDmUXAsr2j9qrG6RMQHAbdLV1UfAFqwIk19XUFL+6Hr2NAufJEQM6ydjZpynMrmvcgfCbd0ym8WjCSyAeN8tSEUs2+VoJHJL0SaMcv+7i9o9TDlx7nm0JcxVE1r5BliXnyrGPFWDmbHwem/2uqk21QMXMKBH/p5sNL/4Qv38zv1z5gFFRVnfJpQLTp742hLQYDQbqkFBGD1Q+yO9Onop4XaZasn5G0NYZ5hueATikyYb9aFEQFk8M+x8kRfrfikHLNQLva6xAAgkIkK7orMUL+UeI+dsm+Z7DrExP1Gzkt/vKx3UMmj/780nSsuC5arkIx4j/XM8f+JAkYpB/ty75AGjze4ex2J0oWLvYkql2T1siAXuwdZpU3rs1h7hrLVcELLaDbiIhI3vhotLn9tff/huXPftYZO8m3ltZTdW2cXn/xUrXFjLzG83q5mP+flEWH5s03Kc9Sy2fn9nTQ8o6gsc4aMnKdJwyiuXIxo6Vfz0PbG0Uo839VbNQBepVEKahWp71ksdHJ/x0oKWoOXk+vERwIiyN9kfuH+sqx8gX1oVol/irEXt+l0VfxPS8BMmu8guL+i/B3IqUkJKc46W/ScaaayjDhjfIk3tqG07/OpGUy5gN2+9C6K6SwSFRZHLvZW4Lw+EMH103GJ/7m6hwHnTM0yoRAFNYH0ro+UM5eika3sPe38vs9a+dRTSoAfJbon317Gv+f+LEMAlNk20UKAawcl5fimwTX6jB8Jpo4TDCNrtKTuhOI2KD5UwN/kYYe+qXhjaKi0Mv5nDqtGKT7QcgmjChLJbjIzJ+eUsQYUmG7iEv90Ax3FIEi5IWexc7LT7+3kC7t4Ia3aD0Humrn0na15PFZ+2z8UAtq1dK3I/CjhOXfwsHhXz/x/yjOgEyHQxFT7+/vjoP0mBTWqL4szzh+74yS96eAfHEZY7mbfAHPBizmbTyPaeFkQqm+50Av78fzLulvJJ3Szp+7peKi8n8Lrnu6TgNKU7Yjtvw/ai//W7BLEsMq1i+R6Wz8/RcZkBcdrBMO4XdcTXP7RcVdtSSUF3v6HlV2fPdsCHTt54QFz//rdeFGVgQWnQ31BS/9br7oCX11P4cWk1FDOWDhB6AfY/uljjIEdzjUaU2qHyjnLx4UJpVAAAAA" alt="" width="48" height="48" loading="lazy" decoding="async">
+  <div class="app-texto">
+    <h2 id="app-titulo">Balizas España</h2>
+    <p>Balizas V-16, radares, cámaras e incidencias de tráfico en tiempo real. También las gasolineras.</p>
+  </div>
+  <div class="app-badges">
+    <a href="https://apps.apple.com/es/app/balizas-espa%C3%B1a/id6757344393" target="_blank" rel="noopener" aria-label="Balizas España en el App Store">
+      <img src="https://tools.applemediaservices.com/api/badges/download-on-the-app-store/black/es-es?size=250x83" alt="Descargar en el App Store" width="108" height="36" loading="lazy" decoding="async">
+    </a>
+    <a href="https://play.google.com/store/apps/details?id=com.paoloac.balizasespana" target="_blank" rel="noopener" aria-label="Balizas España en Google Play">
+      <img src="https://play.google.com/intl/es_es/badges/static/images/badges/es_badge_web_generic.png" alt="Disponible en Google Play" width="93" height="36" loading="lazy" decoding="async">
+    </a>
+  </div>
+</section>
 
 <section class="tarjeta barra-tarjeta">
   <div class="barra">
