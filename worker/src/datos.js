@@ -39,7 +39,7 @@ export async function resumen(env) {
 
 export async function limites(env) {
   const fila = await resumen(env);
-  if (!fila) throw new ErrorPeticion("la base todavía no tiene datos", 503);
+  if (!fila) throw new ErrorPeticion("todavía no hay datos disponibles", 503);
   return fila;
 }
 

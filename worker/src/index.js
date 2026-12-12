@@ -263,9 +263,9 @@ export default {
       // cuando la base va justa de lecturas contesta con su propio aviso: al
       // visitante se le da uno corto en vez del mensaje interno
       if (/D1_ERROR|exceeded D1/.test(String(error && error.message))) {
-        return respuesta({ error: "la base está descansando un momento, vuelve en unos minutos" }, 503);
+        return respuesta({ error: "el servicio está ocupado, vuelve en unos minutos" }, 503);
       }
-      return respuesta({ error: "no se pudo leer la historia" }, 500);
+      return respuesta({ error: "no se han podido cargar los datos" }, 500);
     }
   },
 

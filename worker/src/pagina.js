@@ -219,8 +219,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       <p class="eyebrow">Carburantes · España</p>
       <h1>Precio del carburante, día a día</h1>
       <p class="entradilla">
-        Media diaria de las gasolineras españolas desde 2017. Elige provincia, combustibles y fechas:
-        el enlace guarda lo que tengas puesto.
+        Precio medio diario de la gasolina y el gasóleo en España, provincia a provincia,
+        con los datos que publica cada día el Ministerio.
       </p>
     </div>
     <div class="destacado" id="destacado">
@@ -288,23 +288,23 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   <div class="tarjeta-cabecera"><h2>Cómo usar estos datos</h2></div>
   <div class="acceso">
     <div>
-      <h3>En el terminal: <code>carburantes</code></h3>
-      <p>Consulta el precio de hoy, de un día concreto, una serie o una gasolinera. Python 3.9 o superior, sin claves ni dependencias.</p>
+      <h3>Programa para el ordenador</h3>
+      <p>Para consultar desde la terminal el precio de hoy, el de una fecha concreta, la serie de un combustible o la ficha de una gasolinera. Necesita Python 3.9 o superior y no pide claves.</p>
       <pre>git clone https://github.com/paoloacx/carburantes-cli.git
 cd carburantes-cli
 ./carburantes precio --provincia Madrid --limite 5
 ./carburantes serie --provincia Madrid --producto GOA</pre>
       <p><a href="https://github.com/paoloacx/carburantes-cli">github.com/paoloacx/carburantes-cli</a> — instrucciones en el README.</p>
-      <h3 style="margin-top:20px">O por HTTP, sin claves</h3>
-      <p>Cuatro endpoints de solo lectura, con los mismos datos que ves aquí:
+      <h3 style="margin-top:20px">Para una web o una aplicación</h3>
+      <p>Los mismos datos en JSON, sin claves:
       <a href="/api/rango"><code>/api/rango</code></a>,
       <a href="/api/evolucion?combustible=GOA"><code>/api/evolucion</code></a>,
       <a href="/api/comparativa?combustible=GOA"><code>/api/comparativa</code></a> y
       <a href="/api/estado"><code>/api/estado</code></a>.</p>
     </div>
     <div>
-      <h3>Desde un asistente: servidor MCP</h3>
-      <p>Esta misma dirección es un servidor <a href="https://modelcontextprotocol.io">MCP</a>: una URL, sin claves. Ofrece precio actual, gasolineras más baratas, ficha de una estación e histórico.</p>
+      <h3>Desde un asistente de IA</h3>
+      <p>Esta misma dirección es un servidor <a href="https://modelcontextprotocol.io">MCP</a>: se añade con una URL, sin claves. Contesta por el precio actual, las gasolineras más baratas, la ficha de una estación y el histórico.</p>
       <pre>{
   "mcpServers": {
     "carburantes": {
@@ -312,7 +312,7 @@ cd carburantes-cli
     }
   }
 }</pre>
-      <p>Las herramientas son cuatro: precio actual por provincia y municipio, las gasolineras más baratas, la ficha de una estación y el histórico, con los mismos límites que el CLI.</p>
+      <p>Los límites son los del Ministerio: una provincia por consulta y 20 resultados como máximo.</p>
     </div>
   </div>
 </section>
@@ -829,7 +829,7 @@ if (pedido.destacado && marcados().indexOf(pedido.destacado) !== -1) destacado =
 pide("/api/rango").then(function (datos) {
   rango.desde = datos.desde;
   rango.hasta = datos.hasta;
-  if (!rango.hasta) { aviso("La base todavía no tiene datos.", true); return; }
+  if (!rango.hasta) { aviso("Todavía no hay datos disponibles.", true); return; }
   datos.provincias.forEach(function (p) {
     var opcion = document.createElement("option");
     opcion.value = p.codigo;
