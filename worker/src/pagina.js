@@ -7,7 +7,7 @@ export const PAGINA = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Precios de carburante en España</title>
-<meta name="description" content="Precio medio diario de la gasolina y el gasóleo por provincia desde 2017, con datos del Ministerio para la Transición Ecológica.">
+<meta name="description" content="Precio medio diario de la gasolina y el gasóleo por provincia desde 2013, con datos del Ministerio para la Transición Ecológica.">
 <style>
 :root{
   color-scheme:light;
@@ -235,7 +235,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   <div class="cabecera-interior">
     <div>
       <p class="eyebrow">Carburantes · España</p>
-      <h1>Precio del carburante, día a día</h1>
+      <h1>Precio del carburante en España</h1>
       <p class="entradilla">
         Precio medio diario de la gasolina y el gasóleo en España, provincia a provincia,
         con los datos que publica cada día el Ministerio.
