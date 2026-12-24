@@ -540,10 +540,11 @@ quedan en `d1/bases.json`, que no se versiona: cada cuenta usa los suyos.
 
 ### Actualización diaria
 
-El cron `*/5 * * * *` del Worker agrega **una provincia por invocación**, porque
+El cron `*/15 * * * *` del Worker agrega **una provincia por invocación**, porque
 cada ejecución tiene un tope de CPU pequeño y el fichero provincial ya pesa lo
 suyo: descarga el día cerrado de esa provincia y hace upsert de tres filas. Con
-288 huecos al día, las 52 provincias caben en cuatro horas y pico.
+96 huecos al día, las 52 provincias caben en trece horas, de sobra antes de que
+llegue el día siguiente.
 
 Siempre empieza por el día más antiguo que falte, no por el de ayer: si el
 Ministerio se cae unos días, el cron los va recuperando de uno en uno en vez de

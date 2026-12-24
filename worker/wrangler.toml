@@ -13,4 +13,4 @@ database_id = "58216592-7c57-4c4a-94ba-6acb8917b322"
 # en cuatro horas y pico. Si el Ministerio se cae varios días, el cron sigue
 # por el día más antiguo que falte en vez de saltárselo.
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["*/15 * * * *"]
